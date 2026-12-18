@@ -1,0 +1,16 @@
+{
+  "best_by_metric": {
+    "k": 2,
+    "sil_mean": 0.1433,
+    "sil_std": 0.0,
+    "inertia_mean": 205.1231
+  },
+  "chosen_k": 4,
+  "chosen": {
+    "k": 4,
+    "sil_mean": 0.0754,
+    "sil_std": 0.0059,
+    "inertia_mean": 188.6221
+  },
+  "rule": "silhouette peak for reference; final k by elbow + interpretability"
+}

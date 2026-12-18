@@ -47,11 +47,14 @@ ml/cluster.py       K-Means 与轮廓系数
 ml/recommend.py     Popularity / ItemKNN / MF / SocialMF 与 P@K、R@K、冷启动指标
 ml/llm_client.py    国内开源大模型统一调用层（mock / local / ollama / dashscope / deepseek / zhipu）
 ml/train.py         基线实验入口
+ml/exp_hyperparam.py 必做1 超参数验证实验（逻辑回归网格搜索 / K-Means 多 k 对比 + 收敛曲线）
 app/main.py         FastAPI 后端（登录 / 发布 / 推荐流 / 审核记录）
 app/static/         前端页面
 scripts/gen_data.py 数据生成
 reports/            基线实验结果（JSON + Markdown）
+reports/hyperparam/ 必做1 搜索日志、选参结果与 SVG 曲线（python ml/exp_hyperparam.py 生成）
 docs/实验任务书.md   任务书源文件
+docs/baseline_diff.md / docs/experiment_log.md  基线差异记录与分阶段实验记录
 ```
 
 ## 4. 注意
