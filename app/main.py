@@ -96,8 +96,11 @@ def audit(limit: int = 20):
 
 @app.get("/api/stats")
 def stats():
+    llm = ENGINE["llm"]
     return {"users": N_U, "items": N_I, "interactions": len(DATA["inter"]),
-            "llm_backend": ENGINE["llm"].backend, "llm_model": ENGINE["llm"].model,
+            "llm_backend": llm.backend, "llm_model": llm.model,
+            "llm_calls": llm.calls, "llm_degraded_calls": llm.degraded_calls,
+            "llm_fallback_calls": llm.fallback_calls,
             "warm_sec": ENGINE.get("warm_sec"), "cache_size": len(ENGINE["cache"])}
 
 
