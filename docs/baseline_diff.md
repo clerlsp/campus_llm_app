@@ -40,3 +40,15 @@ python ml/train.py --all
 | app/main.py | 推荐候选过滤条件 `R[i, j] > 0` 保留了已读内容，与注释“只保留未读候选”相反 | `recommend` |
 
 （本文件仅记录事实，修复提交信息中会关联对应文件与验证方式。）
+
+## 3. 修复进度（逐阶段更新）
+
+| 缺陷 | 状态 | 阶段 / 证据 |
+|---|---|---|
+| 逻辑回归梯度未按样本数归一 | 已修复 | 第 1 阶段；Macro-F1 0.8235 → 0.8999（`reports/supervised.*`） |
+| K-Means 随机初始化、重复计算 | 已修复 | 第 1 阶段；k-means++ + n_init=10 + 收敛轨迹（`reports/hyperparam/`） |
+| `extract_evidence` 硬截断 `text[:12]` | 已修复 | 第 2 阶段；触发词覆盖 77/96 → 96/96（`reports/llm_audit/`） |
+| `moderate` 解析失败静默判 normal、无重试/降级 | 已修复 | 第 2 阶段；重试 + 规则兜底 + `degraded/fallback`（`docs/experiment_log.md` 第 2 阶段） |
+| 后端配置兜底落到 local、mock 模型名错误 | 已修复 | 第 2 阶段；mock 显示 `rule-mock`，未知后端显式映射 mock |
+| SocialMF 社交正则梯度符号相反 | 待修复 | 计划第 3 阶段（必做 2） |
+| 推荐接口 `R[i, j] > 0` 保留已交互内容、缓存键缺版本 | 待修复 | 计划第 4 阶段（必做 4/5） |
