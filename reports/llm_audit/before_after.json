@@ -1,0 +1,107 @@
+{
+  "before_baseline_rerun": {
+    "backend": "mock",
+    "model": "Qwen2.5-7B-Instruct",
+    "accuracy": 0.825,
+    "macro_f1": 0.8091,
+    "evidence_in_text": "96/200"
+  },
+  "after": {
+    "backend": "mock",
+    "model": "rule-mock",
+    "n_texts": 200,
+    "accuracy": 0.825,
+    "macro_f1": 0.8091,
+    "per_class": {
+      "normal": {
+        "precision": 0.8269,
+        "recall": 0.9247,
+        "f1": 0.8731,
+        "support": 93
+      },
+      "ad": {
+        "precision": 0.9143,
+        "recall": 0.7273,
+        "f1": 0.8101,
+        "support": 44
+      },
+      "abuse": {
+        "precision": 0.6667,
+        "recall": 0.7568,
+        "f1": 0.7089,
+        "support": 37
+      },
+      "privacy": {
+        "precision": 1.0,
+        "recall": 0.7308,
+        "f1": 0.8444,
+        "support": 26
+      }
+    },
+    "confusion": {
+      "normal": {
+        "normal": 86,
+        "ad": 2,
+        "abuse": 5,
+        "privacy": 0
+      },
+      "ad": {
+        "normal": 9,
+        "ad": 32,
+        "abuse": 3,
+        "privacy": 0
+      },
+      "abuse": {
+        "normal": 9,
+        "ad": 0,
+        "abuse": 28,
+        "privacy": 0
+      },
+      "privacy": {
+        "normal": 0,
+        "ad": 1,
+        "abuse": 6,
+        "privacy": 19
+      }
+    },
+    "pred_non_normal": 96,
+    "evidence_in_text": "96/96",
+    "evidence_span_consistent": "96/96",
+    "keyword_covered": "96/96",
+    "keyword_coverage_rate": 1.0,
+    "evidence_in_text_all_200": "96/200",
+    "evidence_len_avg": 16.86,
+    "evidence_len_min": 11,
+    "evidence_len_max": 31,
+    "degraded_count": 0,
+    "fallback_count": 0,
+    "retried_count": 0,
+    "total_ms": 1.7,
+    "avg_ms": 0.008
+  },
+  "legacy_text12_on_same_200": {
+    "rule": "旧实现 extract_evidence: 非 normal 返回 text[:12]（硬截断）",
+    "n_non_normal": 96,
+    "evidence_in_text": "96/96",
+    "keyword_covered": "77/96",
+    "keyword_coverage_rate": 0.8021,
+    "by_label": {
+      "ad": {
+        "n": 35,
+        "old_keyword_covered": 35,
+        "new_keyword_covered": 35
+      },
+      "abuse": {
+        "n": 42,
+        "old_keyword_covered": 27,
+        "new_keyword_covered": 42
+      },
+      "privacy": {
+        "n": 19,
+        "old_keyword_covered": 15,
+        "new_keyword_covered": 19
+      }
+    }
+  },
+  "note": "改造前数据取自 reports/baseline_rerun/llm.json（修复前快照）；legacy_text12_on_same_200 为用旧证据函数在同 200 条上的重算结果。"
+}

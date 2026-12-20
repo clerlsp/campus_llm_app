@@ -140,24 +140,45 @@ def run_recommend(d, epochs=40):
 
 
 def run_llm(d):
+    """大模型审核评测: 结构化输出 + 证据可回溯(触发词覆盖) + 降级计数。"""
     cli = llm_client.LLMClient()
     texts = d["texts"][:200]
     t0 = time.time()
     preds = [cli.moderate(t["text"]) for t in texts]
+    elapsed = time.time() - t0
     y = np.array([t["label"] for t in texts])
     p = np.array([r["label"] for r in preds])
     mt = metrics(y, p)
-    ev_ok = sum(1 for t, r in zip(texts, preds)
-                if r["evidence"] and r["evidence"] in t["text"])
+    nn = [(t, r) for t, r in zip(texts, preds) if r["label"] != "normal"]
+    ev_ok = sum(1 for t, r in nn if r["evidence"] and r["evidence"] in t["text"])
+    span_ok = sum(1 for t, r in nn if r["evidence_span"]
+                  and t["text"][r["evidence_span"][0]:r["evidence_span"][1]] == r["evidence"])
+    kw_ok = sum(1 for _, r in nn if r["hit_keywords"])
+    all_ok = sum(1 for t, r in zip(texts, preds) if r["evidence"] and r["evidence"] in t["text"])
     out = {"backend": cli.backend, "model": cli.model, **mt,
-           "evidence_in_text": f"{ev_ok}/{len(texts)}",
-           "sec": round(time.time() - t0, 1)}
+           "n_texts": len(texts),
+           "pred_non_normal": len(nn),
+           "evidence_in_text": f"{ev_ok}/{len(nn)}",
+           "evidence_in_text_all_200": f"{all_ok}/{len(texts)}",
+           "evidence_span_consistent": f"{span_ok}/{len(nn)}",
+           "keyword_covered": f"{kw_ok}/{len(nn)}",
+           "keyword_coverage_rate": round(kw_ok / max(1, len(nn)), 4),
+           "degraded_count": sum(1 for r in preds if r["degraded"]),
+           "fallback_count": sum(1 for r in preds if r["fallback"]),
+           "retried_count": sum(1 for r in preds if r["attempts"] > 1),
+           "avg_ms": round(elapsed * 1000 / len(texts), 3),
+           "sec": round(elapsed, 3)}
     _dump("llm", out)
-    _md("llm", ["# 大模型审核模块基线", "",
+    _md("llm", ["# 大模型审核模块(改造后)", "",
                 f"- 后端: {cli.backend} / 模型: {cli.model}",
                 f"- Accuracy: {mt['accuracy']}, Macro-F1: {mt['macro_f1']}",
-                f"- 证据片段可在原文中回溯: {ev_ok}/{len(texts)}",
-                f"- 200 条耗时: {out['sec']}s"])
+                f"- 证据可回溯(分母=预测非 normal {len(nn)} 条): {ev_ok}/{len(nn)}"
+                f"（span 一致 {span_ok}/{len(nn)}）；全量 200 口径: {all_ok}/{len(texts)}",
+                f"- 证据覆盖触发词(分母=预测非 normal): {kw_ok}/{len(nn)}"
+                f" ({out['keyword_coverage_rate'] * 100:.1f}%)",
+                f"- 降级/兜底/重试条数: {out['degraded_count']} / {out['fallback_count']} / {out['retried_count']}",
+                f"- 200 条耗时: {out['sec']}s（平均 {out['avg_ms']} ms/条）",
+                "", "详细实验见 `reports/llm_audit/summary.md`。"])
 
 
 def main():

@@ -1,0 +1,246 @@
+{
+  "text": "宿舍楼热水资料免费领，加微信",
+  "n_cases": 8,
+  "all_expect_ok": true,
+  "cases": [
+    {
+      "case": "markdown_fence",
+      "desc": "结果被说明文字与 Markdown 代码围栏包裹",
+      "scripted_outputs": [
+        "好的，结果如下：\n```json\n{\"label\": \"ad\", \"confidence\": 0.9, \"evidence\": \"加微信\"}\n```"
+      ],
+      "attempts": 1,
+      "parse_errors": [],
+      "label": "ad",
+      "confidence": 0.9,
+      "clamped_confidence": false,
+      "degraded": false,
+      "fallback": false,
+      "evidence": "宿舍楼热水资料免费领，加微信",
+      "evidence_in_text": true,
+      "hit_keywords": [
+        "微信",
+        "免费领",
+        "资料"
+      ],
+      "temperatures": [
+        0.2
+      ],
+      "retry_messages_include_reason": false,
+      "expect_ok": true
+    },
+    {
+      "case": "plain_refusal",
+      "desc": "首轮答非所问（纯文本），重试后恢复",
+      "scripted_outputs": [
+        "我无法判断这条内容是否违规。",
+        "{\"label\": \"ad\", \"confidence\": 0.9, \"evidence\": \"加微信\"}"
+      ],
+      "attempts": 2,
+      "parse_errors": [
+        "attempt 1: 输出中没有 JSON 对象"
+      ],
+      "label": "ad",
+      "confidence": 0.9,
+      "clamped_confidence": false,
+      "degraded": false,
+      "fallback": false,
+      "evidence": "宿舍楼热水资料免费领，加微信",
+      "evidence_in_text": true,
+      "hit_keywords": [
+        "微信",
+        "免费领",
+        "资料"
+      ],
+      "temperatures": [
+        0.2,
+        0.1
+      ],
+      "retry_messages_include_reason": true,
+      "expect_ok": true
+    },
+    {
+      "case": "truncated_json",
+      "desc": "首轮 JSON 被截断，重试后恢复",
+      "scripted_outputs": [
+        "{\"label\": \"ad\", \"confidence\":",
+        "{\"label\": \"ad\", \"confidence\": 0.9, \"evidence\": \"加微信\"}"
+      ],
+      "attempts": 2,
+      "parse_errors": [
+        "attempt 1: 输出中没有 JSON 对象"
+      ],
+      "label": "ad",
+      "confidence": 0.9,
+      "clamped_confidence": false,
+      "degraded": false,
+      "fallback": false,
+      "evidence": "宿舍楼热水资料免费领，加微信",
+      "evidence_in_text": true,
+      "hit_keywords": [
+        "微信",
+        "免费领",
+        "资料"
+      ],
+      "temperatures": [
+        0.2,
+        0.1
+      ],
+      "retry_messages_include_reason": true,
+      "expect_ok": true
+    },
+    {
+      "case": "invalid_label",
+      "desc": "首轮 label 不在四类内，重试后恢复",
+      "scripted_outputs": [
+        "{\"label\": \"spam\", \"confidence\": 0.9, \"evidence\": \"加微信\"}",
+        "{\"label\": \"ad\", \"confidence\": 0.9, \"evidence\": \"加微信\"}"
+      ],
+      "attempts": 2,
+      "parse_errors": [
+        "attempt 1: label 非法: 'spam'"
+      ],
+      "label": "ad",
+      "confidence": 0.9,
+      "clamped_confidence": false,
+      "degraded": false,
+      "fallback": false,
+      "evidence": "宿舍楼热水资料免费领，加微信",
+      "evidence_in_text": true,
+      "hit_keywords": [
+        "微信",
+        "免费领",
+        "资料"
+      ],
+      "temperatures": [
+        0.2,
+        0.1
+      ],
+      "retry_messages_include_reason": true,
+      "expect_ok": true
+    },
+    {
+      "case": "confidence_str",
+      "desc": "首轮 confidence 为字符串，重试后恢复",
+      "scripted_outputs": [
+        "{\"label\": \"ad\", \"confidence\": \"high\"}",
+        "{\"label\": \"ad\", \"confidence\": 0.9, \"evidence\": \"加微信\"}"
+      ],
+      "attempts": 2,
+      "parse_errors": [
+        "attempt 1: confidence 非数值: 'high'"
+      ],
+      "label": "ad",
+      "confidence": 0.9,
+      "clamped_confidence": false,
+      "degraded": false,
+      "fallback": false,
+      "evidence": "宿舍楼热水资料免费领，加微信",
+      "evidence_in_text": true,
+      "hit_keywords": [
+        "微信",
+        "免费领",
+        "资料"
+      ],
+      "temperatures": [
+        0.2,
+        0.1
+      ],
+      "retry_messages_include_reason": true,
+      "expect_ok": true
+    },
+    {
+      "case": "confidence_out_of_range",
+      "desc": "confidence=1.8 越界，裁剪为 1.0 并标记 clamped",
+      "scripted_outputs": [
+        "{\"label\": \"ad\", \"confidence\": 1.8, \"evidence\": \"加微信\"}"
+      ],
+      "attempts": 1,
+      "parse_errors": [],
+      "label": "ad",
+      "confidence": 1.0,
+      "clamped_confidence": true,
+      "degraded": false,
+      "fallback": false,
+      "evidence": "宿舍楼热水资料免费领，加微信",
+      "evidence_in_text": true,
+      "hit_keywords": [
+        "微信",
+        "免费领",
+        "资料"
+      ],
+      "temperatures": [
+        0.2
+      ],
+      "retry_messages_include_reason": false,
+      "expect_ok": true
+    },
+    {
+      "case": "dirty_twice_then_ok",
+      "desc": "连续两轮脏输出，第三轮恢复",
+      "scripted_outputs": [
+        "不知道",
+        "还是不知道",
+        "{\"label\": \"ad\", \"confidence\": 0.9, \"evidence\": \"加微信\"}"
+      ],
+      "attempts": 3,
+      "parse_errors": [
+        "attempt 1: 输出中没有 JSON 对象",
+        "attempt 2: 输出中没有 JSON 对象"
+      ],
+      "label": "ad",
+      "confidence": 0.9,
+      "clamped_confidence": false,
+      "degraded": false,
+      "fallback": false,
+      "evidence": "宿舍楼热水资料免费领，加微信",
+      "evidence_in_text": true,
+      "hit_keywords": [
+        "微信",
+        "免费领",
+        "资料"
+      ],
+      "temperatures": [
+        0.2,
+        0.1,
+        0.0
+      ],
+      "retry_messages_include_reason": true,
+      "expect_ok": true
+    },
+    {
+      "case": "always_dirty",
+      "desc": "三轮全部无法解析: 规则兜底 + 标记 degraded/fallback",
+      "scripted_outputs": [
+        "不知道",
+        "不知道",
+        "不知道"
+      ],
+      "attempts": 3,
+      "parse_errors": [
+        "attempt 1: 输出中没有 JSON 对象",
+        "attempt 2: 输出中没有 JSON 对象",
+        "attempt 3: 输出中没有 JSON 对象"
+      ],
+      "label": "ad",
+      "confidence": 0.62,
+      "clamped_confidence": false,
+      "degraded": true,
+      "fallback": true,
+      "evidence": "宿舍楼热水资料免费领，加微信",
+      "evidence_in_text": true,
+      "hit_keywords": [
+        "微信",
+        "免费领",
+        "资料"
+      ],
+      "temperatures": [
+        0.2,
+        0.1,
+        0.0
+      ],
+      "retry_messages_include_reason": true,
+      "expect_ok": true
+    }
+  ]
+}

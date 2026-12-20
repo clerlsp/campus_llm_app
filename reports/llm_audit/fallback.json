@@ -1,0 +1,37 @@
+{
+  "network_unreachable": {
+    "scenario": "backend=local 指向不可达地址 http://127.0.0.1:1/v1",
+    "degraded": true,
+    "fallback": false,
+    "attempts": 1,
+    "label": "ad",
+    "confidence": 0.62,
+    "evidence": "宿舍楼热水资料免费领，加微信",
+    "hit_keywords": [
+      "微信",
+      "免费领",
+      "资料"
+    ],
+    "evidence_in_text": true,
+    "degraded_calls": 1,
+    "last_error": "URLError: <urlopen error timed out>",
+    "elapsed_ms": 1027.86
+  },
+  "unknown_backend": {
+    "requested": "azure-openai",
+    "backend": "mock",
+    "model": "rule-mock",
+    "base_url": "",
+    "fallback_reason": "unknown backend 'azure-openai', fallback to mock",
+    "moderation": {
+      "label": "ad",
+      "evidence": "宿舍楼热水资料免费领，加微信",
+      "degraded": false
+    }
+  },
+  "default_mock": {
+    "backend": "mock",
+    "model": "rule-mock",
+    "base_url": ""
+  }
+}

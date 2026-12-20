@@ -1,0 +1,27 @@
+{
+  "seed": 42,
+  "n_texts": 200,
+  "fault_rate": 0.15,
+  "n_fault": 30,
+  "runs": {
+    "retries=0": {
+      "first_call_dirty": 30,
+      "total_model_calls": 200,
+      "recovered_by_retry": 0,
+      "fallback_count": 30,
+      "degraded_count": 30,
+      "accuracy": 0.825,
+      "macro_f1": 0.8091
+    },
+    "retries=2": {
+      "first_call_dirty": 30,
+      "total_model_calls": 230,
+      "recovered_by_retry": 30,
+      "fallback_count": 0,
+      "degraded_count": 0,
+      "accuracy": 0.825,
+      "macro_f1": 0.8091
+    }
+  },
+  "note": "首轮故障文本固定为 seed=42 随机抽出的 30 条（15%）；模拟中兜底规则与 mock 同源，故重试只减少 fallback/degraded，不改变 accuracy；真实模型下兜底质量取决于规则词表覆盖，因此重试恢复更有价值。"
+}

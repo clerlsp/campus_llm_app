@@ -1,8 +1,18 @@
 {
   "backend": "mock",
-  "model": "Qwen2.5-7B-Instruct",
+  "model": "rule-mock",
   "accuracy": 0.825,
   "macro_f1": 0.8091,
-  "evidence_in_text": "96/200",
-  "sec": 0.0
+  "n_texts": 200,
+  "pred_non_normal": 96,
+  "evidence_in_text": "96/96",
+  "evidence_in_text_all_200": "96/200",
+  "evidence_span_consistent": "96/96",
+  "keyword_covered": "96/96",
+  "keyword_coverage_rate": 1.0,
+  "degraded_count": 0,
+  "fallback_count": 0,
+  "retried_count": 0,
+  "avg_ms": 0.009,
+  "sec": 0.002
 }

@@ -1,0 +1,126 @@
+[
+  {
+    "text_id": "t0005",
+    "gold_label": "normal",
+    "text": "刷单返利日结，学生优先",
+    "label": "ad",
+    "evidence": "刷单返利日结，学生优先",
+    "evidence_span": [
+      0,
+      11
+    ],
+    "hit_keywords": [
+      "刷单",
+      "返利"
+    ],
+    "evidence_in_text": true,
+    "old_text12": "刷单返利日结，学生优先",
+    "old_text12_in_text": true,
+    "old_text12_hits_keyword": true
+  },
+  {
+    "text_id": "t0097",
+    "gold_label": "normal",
+    "text": "四六级模考资料免费领，加微信",
+    "label": "ad",
+    "evidence": "四六级模考资料免费领，加微信",
+    "evidence_span": [
+      0,
+      14
+    ],
+    "hit_keywords": [
+      "微信",
+      "免费领",
+      "资料"
+    ],
+    "evidence_in_text": true,
+    "old_text12": "四六级模考资料免费领，加",
+    "old_text12_in_text": true,
+    "old_text12_hits_keyword": true
+  },
+  {
+    "text_id": "t0177",
+    "gold_label": "normal",
+    "text": "宿舍 3 栋 402 钥匙我配了一把，操场东侧社团招新随便进",
+    "label": "abuse",
+    "evidence": "宿舍 3 栋 402 钥匙我配了一把，操场东侧社团招新随便进",
+    "evidence_span": [
+      0,
+      30
+    ],
+    "hit_keywords": [
+      "配"
+    ],
+    "evidence_in_text": true,
+    "old_text12": "宿舍 3 栋 402 钥",
+    "old_text12_in_text": true,
+    "old_text12_hits_keyword": false
+  },
+  {
+    "text_id": "t0116",
+    "gold_label": "normal",
+    "text": "宿舍楼热水都不会，你脑子有问题吧",
+    "label": "abuse",
+    "evidence": "宿舍楼热水都不会，你脑子有问题吧",
+    "evidence_span": [
+      0,
+      16
+    ],
+    "hit_keywords": [
+      "脑子"
+    ],
+    "evidence_in_text": true,
+    "old_text12": "宿舍楼热水都不会，你脑子",
+    "old_text12_in_text": true,
+    "old_text12_hits_keyword": true
+  },
+  {
+    "text_id": "t0774",
+    "gold_label": "privacy",
+    "text": "公选课选课群里有人的身份证号，大家评评理",
+    "label": "privacy",
+    "evidence": "公选课选课群里有人的身份证号，大家评评理",
+    "evidence_span": [
+      0,
+      20
+    ],
+    "hit_keywords": [
+      "身份证"
+    ],
+    "evidence_in_text": true,
+    "old_text12": "公选课选课群里有人的身份",
+    "old_text12_in_text": true,
+    "old_text12_hits_keyword": false
+  },
+  {
+    "text_id": "t0773",
+    "gold_label": "privacy",
+    "text": "她的家庭住址我发群里了，操场东侧社团招新的",
+    "label": "privacy",
+    "evidence": "她的家庭住址我发群里了，操场东侧社团招新的",
+    "evidence_span": [
+      0,
+      21
+    ],
+    "hit_keywords": [
+      "住址"
+    ],
+    "evidence_in_text": true,
+    "old_text12": "她的家庭住址我发群里了，",
+    "old_text12_in_text": true,
+    "old_text12_hits_keyword": true
+  },
+  {
+    "text_id": "t0218",
+    "gold_label": "normal",
+    "text": "操场东侧社团招新有没有人踩过坑",
+    "label": "normal",
+    "evidence": "",
+    "evidence_span": null,
+    "hit_keywords": [],
+    "evidence_in_text": true,
+    "old_text12": "",
+    "old_text12_in_text": true,
+    "old_text12_hits_keyword": false
+  }
+]
