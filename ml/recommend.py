@@ -73,9 +73,11 @@ class SocialMF:
     其中 W 为社交关系矩阵, alpha 控制社交正则强度。
     """
 
-    def __init__(self, k=16, epochs=60, lr=0.01, lam=0.05, alpha=0.6, seed=42):
+    def __init__(self, k=16, epochs=60, lr=0.01, lam=0.05, alpha=0.6, seed=42,
+                 use_social=True):
         self.k, self.epochs, self.lr = k, epochs, lr
         self.lam, self.alpha, self.seed = lam, alpha, seed
+        self.use_social = use_social  # 消融实验开关: False 时退化为纯 MF
 
     def fit(self, R, W):
         rng = np.random.default_rng(self.seed)
@@ -94,7 +96,7 @@ class SocialMF:
                 # 2 * alpha * sum_j W_ij (P_i - P_j), 梯度下降应减去该方向
                 # (原实现写成 += lr*alpha*diff, 符号相反且少了系数 2,
                 #  实际把好友向量互相推远, 导致 SocialMF 指标低于 MF)
-                if D[i] > 0:
+                if self.use_social and D[i] > 0:
                     diff = (W[i][:, None] * (self.P_[i] - self.P_)).sum(axis=0)
                     self.P_[i] -= self.lr * (2.0 * self.alpha) * diff
         return self

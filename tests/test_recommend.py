@@ -102,9 +102,26 @@ def test_social_reg_objective_decreases():
     print(f"ok  test_social_reg_objective_decreases  {obj0:.6f} -> {obj1:.6f}")
 
 
+def test_socialmf_disable_social_equals_mf():
+    """use_social=False 时 SocialMF 应退化为 MF(同种子参数完全一致), 供消融对比。"""
+    rng = np.random.default_rng(0)
+    R = np.zeros((5, 4), dtype=np.float32)
+    for _ in range(10):
+        R[rng.integers(5), rng.integers(4)] = 1.0
+    W = np.ones((5, 5), dtype=np.float32) - np.eye(5, dtype=np.float32)
+    a = RC.MF(k=3, epochs=10, lr=0.01, lam=0.05, seed=5).fit(R)
+    b = RC.SocialMF(k=3, epochs=10, lr=0.01, lam=0.05, alpha=0.6, seed=5,
+                    use_social=False).fit(R, W)
+    assert np.allclose(a.P_, b.P_) and np.allclose(a.Q_, b.Q_)
+    c = RC.SocialMF(k=3, epochs=10, lr=0.01, lam=0.05, alpha=0.6, seed=5,
+                    use_social=True).fit(R, W)
+    assert not np.allclose(a.P_, c.P_)
+    print("ok  test_socialmf_disable_social_equals_mf")
+
+
 def main():
     for fn in [test_popularity_and_itemknn, test_metrics_tiny, test_mf_reduces_loss,
-               test_social_reg_objective_decreases]:
+               test_social_reg_objective_decreases, test_socialmf_disable_social_equals_mf]:
         fn()
     print("ALL TESTS PASSED")
 
