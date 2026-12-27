@@ -37,7 +37,9 @@ python scripts/gen_data.py                 # 生成 D1/D2/D3 数据集到 data/
 python ml/train.py --all                   # 跑全部基线, 结果写入 reports/
 python ml/exp_hyperparam.py                # 必做1 超参数实验 -> reports/hyperparam/
 python ml/exp_llm.py                       # 必做3 审核模块改造实验 -> reports/llm_audit/
+python ml/exp_recommend.py                 # 必做2 SocialMF 冷启动复现与改进实验 -> reports/recommend_exp/
 python tests/test_llm_client.py            # 审核模块单元测试（证据/解析/重试/降级）
+python tests/test_recommend.py             # 推荐算法单元测试（含社交正则梯度/冷启动/融合）
 python app/main.py                         # 打开 http://127.0.0.1:8000
 ```
 
@@ -52,15 +54,19 @@ ml/llm_client.py    国内开源大模型统一调用层（mock / local / ollama
 ml/train.py         基线实验入口
 ml/exp_hyperparam.py 必做1 超参数验证实验（逻辑回归网格搜索 / K-Means 多 k 对比 + 收敛曲线）
 ml/exp_llm.py       必做3 审核模块改造实验（改造前后指标 / 脏 JSON 重试 / 降级 / 证据对比）
+ml/exp_recommend.py 必做2 推荐实验（旧实现复现 / 消融 / alpha×k 敏感性 / 冷启动策略与 beta 敏感性）
 tests/test_llm_client.py 审核模块单元测试（仅标准库，直接 python 运行）
+tests/test_recommend.py  推荐算法单元测试（社交目标下降 / 开关退化 / 冷启动初始化与融合）
 app/main.py         FastAPI 后端（登录 / 发布 / 推荐流 / 审核记录）
 app/static/         前端页面（审核结果展示证据片段与降级标记）
 scripts/gen_data.py 数据生成
 reports/            基线实验结果（JSON + Markdown）
 reports/hyperparam/ 必做1 搜索日志、选参结果与 SVG 曲线（python ml/exp_hyperparam.py 生成）
 reports/llm_audit/  必做3 审核改造实验产物、对比图与 summary.md（python ml/exp_llm.py 生成）
+reports/recommend_exp/ 必做2 推荐实验产物（主对比/消融/敏感性/冷启动策略/图/summary.md）
 docs/实验任务书.md   任务书源文件
 docs/baseline_diff.md / docs/experiment_log.md  基线差异记录与分阶段实验记录
+docs/socialmf_analysis.md  SocialMF 冷启动根因分析与改进记录
 ```
 
 ## 4. 注意
