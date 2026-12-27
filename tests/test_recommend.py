@@ -74,8 +74,37 @@ def test_mf_reduces_loss():
     print(f"ok  test_mf_reduces_loss  rmse {rmse_before:.3f} -> {rmse_after:.3f}")
 
 
+def _social_objective(W, P):
+    """社交正则项目标: sum_ij W_ij * ||P_i - P_j||^2 (W 对称, 计双向边)。"""
+    n = P.shape[0]
+    diff = P[:, None, :] - P[None, :, :]
+    return float((W[:n, :n, None] * (diff ** 2).sum(axis=2)).sum())
+
+
+def test_social_reg_objective_decreases():
+    """社交正则项应把好友向量拉近: 无数据项时, 社交目标必须随训练下降。
+
+    旧实现写成 P_i += lr*alpha*diff(梯度符号相反), 目标会指数发散; 修正为
+    P_i -= lr*2*alpha*diff 后目标应显著下降并趋近 0。
+    """
+    n, m, k = 6, 3, 4
+    R = np.zeros((n, m), dtype=np.float32)  # 无交互, 只留社交项
+    W = np.zeros((n, n), dtype=np.float32)
+    for a, b in [(0, 1), (1, 2), (3, 4), (4, 5), (2, 3)]:
+        W[a, b] = W[b, a] = 1.0
+    rng = np.random.default_rng(7)
+    P0 = rng.normal(0, 0.1, (n, k))
+    obj0 = _social_objective(W, P0)
+    model = RC.SocialMF(k=k, epochs=200, lr=0.01, lam=0.05, alpha=0.5, seed=7).fit(R, W)
+    obj1 = _social_objective(W, model.P_)
+    assert np.isfinite(model.P_).all()
+    assert obj1 < obj0 * 0.5, f"social objective did not decrease: {obj0:.6f} -> {obj1:.6f}"
+    print(f"ok  test_social_reg_objective_decreases  {obj0:.6f} -> {obj1:.6f}")
+
+
 def main():
-    for fn in [test_popularity_and_itemknn, test_metrics_tiny, test_mf_reduces_loss]:
+    for fn in [test_popularity_and_itemknn, test_metrics_tiny, test_mf_reduces_loss,
+               test_social_reg_objective_decreases]:
         fn()
     print("ALL TESTS PASSED")
 
