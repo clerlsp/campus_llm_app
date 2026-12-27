@@ -73,15 +73,28 @@ class SocialMF:
     其中 W 为社交关系矩阵, alpha 控制社交正则强度。
     """
 
-    def __init__(self, k=16, epochs=60, lr=0.01, lam=0.05, alpha=0.6, seed=42):
+    def __init__(self, k=16, epochs=60, lr=0.01, lam=0.05, alpha=0.6, seed=42,
+                 use_social=True, cold_init=False, min_inter=3):
         self.k, self.epochs, self.lr = k, epochs, lr
         self.lam, self.alpha, self.seed = lam, alpha, seed
+        self.use_social = use_social  # 消融实验开关: False 时退化为纯 MF
+        self.cold_init = cold_init    # 冷启动策略 A: 用社交邻居隐向量均值初始化
+        self.min_inter = min_inter    # 训练交互数 < min_inter 视为冷启动用户
 
     def fit(self, R, W):
         rng = np.random.default_rng(self.seed)
         n, m = R.shape
         self.P_ = rng.normal(0, 0.1, (n, self.k))
         self.Q_ = rng.normal(0, 0.1, (m, self.k))
+        if self.cold_init:
+            # 冷启动策略 A: 训练交互过少的用户, 隐向量无数据可学,
+            # 用社交邻居隐向量的加权均值初始化, 至少继承好友的兴趣方向
+            cold = np.where((R > 0).sum(axis=1) < self.min_inter)[0]
+            for i in cold:
+                nbr = np.where(W[i] > 0)[0]
+                if len(nbr):
+                    w = W[i, nbr][:, None]
+                    self.P_[i] = (w * self.P_[nbr]).sum(axis=0) / w.sum()
         D = W.sum(axis=1)
         for _ in range(self.epochs):
             for i in range(n):
@@ -90,10 +103,13 @@ class SocialMF:
                     err = R[i, j] - self.P_[i] @ self.Q_[j]
                     self.P_[i] += self.lr * (err * self.Q_[j] - self.lam * self.P_[i])
                     self.Q_[j] += self.lr * (err * self.P_[i] - self.lam * self.Q_[j])
-                # 社交正则: 让关系紧密的用户向量彼此靠近
-                if D[i] > 0:
+                # 社交正则 alpha * sum_ij W_ij ||P_i - P_j||^2 对 P_i 的梯度为
+                # 2 * alpha * sum_j W_ij (P_i - P_j), 梯度下降应减去该方向
+                # (原实现写成 += lr*alpha*diff, 符号相反且少了系数 2,
+                #  实际把好友向量互相推远, 导致 SocialMF 指标低于 MF)
+                if self.use_social and D[i] > 0:
                     diff = (W[i][:, None] * (self.P_[i] - self.P_)).sum(axis=0)
-                    self.P_[i] += self.lr * self.alpha * diff
+                    self.P_[i] -= self.lr * (2.0 * self.alpha) * diff
         return self
 
     def score(self, R):
@@ -128,3 +144,28 @@ def cold_start_users(R_train, R_test, S, k=10, min_inter=3):
         cand = [j for j in np.argsort(S[i])[::-1] if R_train[i, j] == 0][:k]
         hit += sum(R_test[i, j] for j in cand)
     return float(hit / (len(cold) * k)), int(len(cold))
+
+
+def normalize_rows(S):
+    """按行 min-max 归一到 [0,1], 用于融合量纲不同的评分矩阵。"""
+    S = np.asarray(S, dtype=np.float64)
+    lo = S.min(axis=1, keepdims=True)
+    hi = S.max(axis=1, keepdims=True)
+    return (S - lo) / (hi - lo + 1e-9)
+
+
+def blend_cold_start(S, S_fallback, R_train, beta=0.8, min_inter=3):
+    """冷启动策略 B: 仅对冷启动用户把主模型分与回退信号分按 beta 线性融合。
+
+    out[cold] = (1-beta)*norm(S[cold]) + beta*norm(S_fallback[cold]);
+    非冷启动用户保持主模型分不变; 返回新矩阵, 不修改入参。
+    回退信号可用 Popularity 或 ItemKNN 等对冷启动更稳的模型。
+    """
+    out = np.array(S, dtype=np.float64, copy=True)
+    cold = np.where((R_train > 0).sum(axis=1) < min_inter)[0]
+    if len(cold) == 0 or beta <= 0:
+        return out
+    b = min(1.0, float(beta))
+    out[cold] = ((1.0 - b) * normalize_rows(S[cold])
+                 + b * normalize_rows(S_fallback[cold]))
+    return out

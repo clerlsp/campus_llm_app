@@ -1,0 +1,9 @@
+variant,desc,p@10,r@10,cold_p@10,cold_users,sec
+legacy,修复前实现: 社交项 += lr*alpha*diff(符号反/少系数2),0.1422,0.4691,0.01,20,1.18
+no_social,"关闭社交项(use_social=False), 等价于同参数 MF",0.1781,0.5876,0.02,20,1.0
+sign_fix,"仅修正梯度符号与系数, alpha=0.6,k=16,epochs=40",0.1959,0.6464,0.04,20,1.16
+tuned,"修正 + 调参 alpha=0.3,k=32,epochs=80",0.2103,0.6938,0.035,20,2.47
+tuned_cold_init,tuned + 冷启动策略A(邻居隐向量均值初始化),0.2103,0.6938,0.04,20,2.46
+tuned_cold_init_blend,tuned+策略A + 策略B(与 ItemKNN 融合 beta=0.8),0.2109,0.6959,0.05,20,0.0
+itemknn_ref,参考: ItemKNN(topk=30),0.2153,0.7103,0.045,20,0.0
+popularity_ref,参考: Popularity 全局最热,0.1278,0.4216,0.03,20,0.0

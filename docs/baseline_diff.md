@@ -50,5 +50,5 @@ python ml/train.py --all
 | `extract_evidence` 硬截断 `text[:12]` | 已修复 | 第 2 阶段；触发词覆盖 77/96 → 96/96（`reports/llm_audit/`） |
 | `moderate` 解析失败静默判 normal、无重试/降级 | 已修复 | 第 2 阶段；重试 + 规则兜底 + `degraded/fallback`（`docs/experiment_log.md` 第 2 阶段） |
 | 后端配置兜底落到 local、mock 模型名错误 | 已修复 | 第 2 阶段；mock 显示 `rule-mock`，未知后端显式映射 mock |
-| SocialMF 社交正则梯度符号相反 | 待修复 | 计划第 3 阶段（必做 2） |
+| SocialMF 社交正则梯度符号相反 | 已修复 | 第 3 阶段；`-= lr*2*alpha*diff`，冷启动 P@10 0.01→0.045（调参+初始化+融合，3 种子均值），见 `docs/socialmf_analysis.md` / `reports/recommend_exp/` |
 | 推荐接口 `R[i, j] > 0` 保留已交互内容、缓存键缺版本 | 待修复 | 计划第 4 阶段（必做 4/5） |

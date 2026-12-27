@@ -1,0 +1,6 @@
+model,p@10,r@10,cold_p@10,cold_users,sec,note
+popularity,0.1278,0.4216,0.03,20,0.01,与基线 reports/recommend.* 同协议
+itemknn,0.2153,0.7103,0.045,20,0.01,与基线 reports/recommend.* 同协议
+mf,0.1781,0.5876,0.02,20,1.01,与基线 reports/recommend.* 同协议
+socialmf_legacy,0.1422,0.4691,0.01,20,1.18,与基线 reports/recommend.* 同协议
+socialmf_fixed,0.1959,0.6464,0.04,20,1.18,与基线 reports/recommend.* 同协议
