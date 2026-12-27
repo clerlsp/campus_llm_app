@@ -143,10 +143,36 @@ def test_socialmf_cold_init_social_mean():
     print("ok  test_socialmf_cold_init_social_mean")
 
 
+def test_blend_cold_start():
+    """冷启动策略 B: 仅冷启动用户按 beta 融合主模型分与回退分, 其余用户不变。"""
+    Rtr = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [1, 1, 1, 1]], dtype=np.float32)
+    S = np.array([[0.1, 0.9, 0.5, 0.3],
+                  [0.2, 0.4, 0.8, 0.1],
+                  [1.0, 2.0, 3.0, 4.0]], dtype=np.float64)
+    F = np.array([[0.5, 0.1, 0.2, 0.4],
+                  [0.9, 0.7, 0.1, 0.2],
+                  [0.1, 0.1, 0.1, 0.1]], dtype=np.float64)
+    S_bak = S.copy()
+    out = RC.blend_cold_start(S, F, Rtr, beta=0.8, min_inter=3)
+    # 用户 0/1 交互 1 次 < 3 为冷启动, 用户 2 交互 4 次保持主模型分
+    cold = [0, 1]
+    expect = (0.2 * RC.normalize_rows(S[cold]) + 0.8 * RC.normalize_rows(F[cold]))
+    assert np.allclose(out[cold], expect)
+    assert np.allclose(out[2], S[2])
+    assert np.array_equal(S, S_bak)  # 不修改入参
+    # beta=0 等价于不做融合
+    out0 = RC.blend_cold_start(S, F, Rtr, beta=0.0)
+    assert np.allclose(out0, S)
+    # beta=1 冷启动用户按回退模型排序
+    out1 = RC.blend_cold_start(S, F, Rtr, beta=1.0)
+    assert np.allclose(out1[cold], RC.normalize_rows(F[cold]))
+    print("ok  test_blend_cold_start")
+
+
 def main():
     for fn in [test_popularity_and_itemknn, test_metrics_tiny, test_mf_reduces_loss,
                test_social_reg_objective_decreases, test_socialmf_disable_social_equals_mf,
-               test_socialmf_cold_init_social_mean]:
+               test_socialmf_cold_init_social_mean, test_blend_cold_start]:
         fn()
     print("ALL TESTS PASSED")
 

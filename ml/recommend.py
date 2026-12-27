@@ -144,3 +144,28 @@ def cold_start_users(R_train, R_test, S, k=10, min_inter=3):
         cand = [j for j in np.argsort(S[i])[::-1] if R_train[i, j] == 0][:k]
         hit += sum(R_test[i, j] for j in cand)
     return float(hit / (len(cold) * k)), int(len(cold))
+
+
+def normalize_rows(S):
+    """按行 min-max 归一到 [0,1], 用于融合量纲不同的评分矩阵。"""
+    S = np.asarray(S, dtype=np.float64)
+    lo = S.min(axis=1, keepdims=True)
+    hi = S.max(axis=1, keepdims=True)
+    return (S - lo) / (hi - lo + 1e-9)
+
+
+def blend_cold_start(S, S_fallback, R_train, beta=0.8, min_inter=3):
+    """冷启动策略 B: 仅对冷启动用户把主模型分与回退信号分按 beta 线性融合。
+
+    out[cold] = (1-beta)*norm(S[cold]) + beta*norm(S_fallback[cold]);
+    非冷启动用户保持主模型分不变; 返回新矩阵, 不修改入参。
+    回退信号可用 Popularity 或 ItemKNN 等对冷启动更稳的模型。
+    """
+    out = np.array(S, dtype=np.float64, copy=True)
+    cold = np.where((R_train > 0).sum(axis=1) < min_inter)[0]
+    if len(cold) == 0 or beta <= 0:
+        return out
+    b = min(1.0, float(beta))
+    out[cold] = ((1.0 - b) * normalize_rows(S[cold])
+                 + b * normalize_rows(S_fallback[cold]))
+    return out
