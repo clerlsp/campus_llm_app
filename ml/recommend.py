@@ -74,16 +74,27 @@ class SocialMF:
     """
 
     def __init__(self, k=16, epochs=60, lr=0.01, lam=0.05, alpha=0.6, seed=42,
-                 use_social=True):
+                 use_social=True, cold_init=False, min_inter=3):
         self.k, self.epochs, self.lr = k, epochs, lr
         self.lam, self.alpha, self.seed = lam, alpha, seed
         self.use_social = use_social  # 消融实验开关: False 时退化为纯 MF
+        self.cold_init = cold_init    # 冷启动策略 A: 用社交邻居隐向量均值初始化
+        self.min_inter = min_inter    # 训练交互数 < min_inter 视为冷启动用户
 
     def fit(self, R, W):
         rng = np.random.default_rng(self.seed)
         n, m = R.shape
         self.P_ = rng.normal(0, 0.1, (n, self.k))
         self.Q_ = rng.normal(0, 0.1, (m, self.k))
+        if self.cold_init:
+            # 冷启动策略 A: 训练交互过少的用户, 隐向量无数据可学,
+            # 用社交邻居隐向量的加权均值初始化, 至少继承好友的兴趣方向
+            cold = np.where((R > 0).sum(axis=1) < self.min_inter)[0]
+            for i in cold:
+                nbr = np.where(W[i] > 0)[0]
+                if len(nbr):
+                    w = W[i, nbr][:, None]
+                    self.P_[i] = (w * self.P_[nbr]).sum(axis=0) / w.sum()
         D = W.sum(axis=1)
         for _ in range(self.epochs):
             for i in range(n):

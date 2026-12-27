@@ -119,9 +119,34 @@ def test_socialmf_disable_social_equals_mf():
     print("ok  test_socialmf_disable_social_equals_mf")
 
 
+def test_socialmf_cold_init_social_mean():
+    """冷启动策略 A: 冷启动用户(训练交互<min_inter)的初始隐向量应为邻居加权均值。"""
+    n, m, k = 4, 3, 2
+    R = np.zeros((n, m), dtype=np.float32)
+    R[0, :] = 1.0   # 用户 0 正常用户(3 次交互)
+    R[2, :] = 1.0   # 用户 2 正常用户
+    R[3, :] = 1.0   # 用户 3 正常用户
+    # 用户 1 无交互(冷启动), 与用户 0 边权 2.0、用户 2 边权 1.0
+    W = np.zeros((n, n), dtype=np.float32)
+    W[0, 1] = W[1, 0] = 2.0
+    W[1, 2] = W[2, 1] = 1.0
+    model = RC.SocialMF(k=k, epochs=0, lr=0.01, lam=0.05, alpha=0.6, seed=11,
+                        cold_init=True, min_inter=3).fit(R, W)
+    rng = np.random.default_rng(11)
+    P0 = rng.normal(0, 0.1, (n, k))
+    expect = (2.0 * P0[0] + 1.0 * P0[2]) / 3.0
+    assert np.allclose(model.P_[1], expect, atol=1e-7), (model.P_[1], expect)
+    assert np.allclose(model.P_[0], P0[0])  # 非冷启动用户不动
+    plain = RC.SocialMF(k=k, epochs=0, lr=0.01, lam=0.05, alpha=0.6, seed=11,
+                        cold_init=False).fit(R, W)
+    assert np.allclose(plain.P_[1], P0[1])
+    print("ok  test_socialmf_cold_init_social_mean")
+
+
 def main():
     for fn in [test_popularity_and_itemknn, test_metrics_tiny, test_mf_reduces_loss,
-               test_social_reg_objective_decreases, test_socialmf_disable_social_equals_mf]:
+               test_social_reg_objective_decreases, test_socialmf_disable_social_equals_mf,
+               test_socialmf_cold_init_social_mean]:
         fn()
     print("ALL TESTS PASSED")
 
