@@ -117,3 +117,82 @@
 - `ml/train.py`（run_llm 指标扩展）、`reports/llm.*`（重跑）
 - `app/main.py`、`app/static/index.html`（降级/证据展示与统计字段）
 - `docs/experiment_log.md`、`docs/baseline_diff.md`、`README.md`
+
+---
+
+# 实验记录 · 第 3 阶段：必做 2 推荐算法对比与 SocialMF 冷启动复现/改进
+
+- 日期：2026-12-27
+- 范围：复现 SocialMF 冷启动 P@10=0.01、定位社交正则缺陷、消融与调参、冷启动策略（邻居均值初始化 + 评分融合）、多切分种子稳定性
+- 环境：Python 3.13 / numpy 2.5.5；数据 seed=20260101；协议：按用户 8:2 留出，模型种子 42，冷启动=训练交互<3（20 人）
+- 一键复现：`python ml/exp_recommend.py`（约 63s，产物 `reports/recommend_exp/`）；单元测试 `python tests/test_recommend.py`（7 组）
+
+## 1. 修正的缺陷与依据（ml/recommend.py）
+
+| # | 原实现 | 问题 | 修正 |
+|---|---|---|---|
+| 1 | `SocialMF.fit` 社交项 `P_[i] += lr * alpha * diff` | 目标项 `+alpha*sum W_ij||P_i-P_j||^2` 对 `P_i` 的梯度为 `2*alpha*sum W_ij(P_i-P_j)`，梯度下降应减去它；原实现符号相反且少系数 2，实际把好友向量推远（梯度上升），导致 SocialMF 总体 P@10 0.1422 低于 MF 0.1781、冷启动仅 0.01 | `P_[i] -= lr * (2.0 * alpha) * diff` |
+| 2 | SocialMF 无法关闭社交项，难以做消融 | 增加 `use_social=True` 开关，False 时与同参数 MF 完全一致（单测断言） |
+| 3 | 冷启动用户无特殊处理 | 新增 `cold_init=False, min_inter=3`：对训练交互 `<min_inter` 的用户用社交邻居隐向量加权均值初始化 `P_i`（策略 A） |
+| 4 | 冷启动用户得分直接取主模型 | 新增 `normalize_rows` / `blend_cold_start(S, S_fallback, R_train, beta=0.8, min_inter=3)`：仅冷启动用户按 beta 融合主模型分与回退模型分（策略 B） |
+
+数值证据（单测 `test_social_reg_objective_decreases`）：无数据项、6 用户链式社交图，社交目标初始 2.6386；旧实现 200 轮后 1051.6635（指数发散），修正后 0.2532（收敛）。
+
+## 2. 问题复现与主对比（split=42, epochs=40）
+
+| 模型 | P@10 | R@10 | 冷启动 P@10 |
+|---|---|---|---|
+| popularity | 0.1278 | 0.4216 | 0.03 |
+| itemknn (topk=30) | 0.2153 | 0.7103 | 0.045 |
+| mf | 0.1781 | 0.5876 | 0.02 |
+| socialmf_legacy（修复前） | 0.1422 | 0.4691 | **0.01** |
+| socialmf_fixed（仅修符号，alpha=0.6,k=16,ep=40） | 0.1959 | 0.6464 | 0.04 |
+
+- 基线“SocialMF 冷启动 0.01、总体低于 MF”现象稳定复现（3 切分种子 legacy 冷启动 0.0100±0.0041、总体 0.1444±0.0019）；
+- 仅修正社交正则即让总体 P@10 0.1422→0.1959、冷启动 0.01→0.04。
+
+## 3. 消融与调参（split=42）
+
+| 变体 | P@10 | 冷启动 P@10 |
+|---|---|---|
+| legacy | 0.1422 | 0.01 |
+| no_social（=MF） | 0.1781 | 0.02 |
+| sign_fix（alpha=0.6,k=16,ep=40） | 0.1959 | 0.04 |
+| tuned（alpha=0.3,k=32,ep=80） | 0.2103 | 0.035 |
+| tuned + cold_init | 0.2103 | 0.04 |
+| tuned + cold_init + blend(ItemKNN, beta=0.8) | 0.2109 | 0.05 |
+| itemknn_ref | 0.2153 | 0.045 |
+
+- alpha × k 网格（7×3=21 组，epochs=40）：固定 k=32 时 P@10 随 alpha 0→0.6 升至 0.2037，alpha=1.0 回落 0.1984；alpha=0.3,k=32 冷启动最高 0.045；alpha=0 即 MF（k=8/16/32 → 0.1666/0.1781/0.1844）。完整表 `sensitivity_grid.csv`，曲线 `alpha_curve.svg`。
+
+## 4. 冷启动策略对比（切分种子 42/7/2026，均值±标准差）
+
+| 策略 | P@10 | R@10 | 冷启动 P@10 |
+|---|---|---|---|
+| legacy | 0.1444±0.0019 | 0.4763±0.0063 | 0.0100±0.0041 |
+| sign_fix | 0.1964±0.0041 | 0.6478±0.0135 | 0.0350±0.0071 |
+| sign_fix + 初始化 | 0.1981±0.0033 | 0.6536±0.0110 | 0.0400±0.0071 |
+| tuned | 0.2070±0.0025 | 0.6828±0.0085 | 0.0283±0.0047 |
+| tuned + 初始化 | 0.2065±0.0028 | 0.6815±0.0091 | 0.0367±0.0024 |
+| tuned + 初始化 + 融合(ItemKNN, beta=0.8) | **0.2071±0.0028** | 0.6832±0.0093 | **0.0450±0.0041** |
+| itemknn_ref | 0.2091±0.0044 | 0.6900±0.0143 | 0.0467±0.0062 |
+| popularity_ref | 0.1257±0.0015 | 0.4148±0.0049 | 0.0217±0.0062 |
+
+- 融合权重 beta 敏感性（`beta_sensitivity.csv`）：ItemKNN 回退下 beta 0→0.8 冷启动 0.0367→0.0450 单调升，beta=1.0 时 0.0467；Popularity 回退 beta=1.0 仅 0.0217，说明回退信号质量决定上限；
+- 冷启动最优策略：tuned + 邻居均值初始化 + ItemKNN 融合 beta=0.8，冷启动 0.0450（旧实现 0.01 的约 4.5 倍），总体 P@10 0.2071（明显高于旧实现 0.1444）。
+
+## 5. 原因分析要点
+
+- 直接原因：社交项梯度符号反且少系数 2（推远而非拉近）；
+- 结构原因：冷启动用户训练交互 0/1/2 个分别有 1/9/10 人，数据项梯度远小于社交项；社交图平均度 3.92、20 名冷启动用户之间仅 4 条边，邻居均值只能提供“朋友群体口味”先验，无法恢复个性化信号；
+- 因此需要“策略 A 初始化 + 策略 B 借用对冷启动更稳的 ItemKNN 回退分”组合，而不只是修梯度。
+
+详细推导与讨论见 `docs/socialmf_analysis.md`。
+
+## 6. 本阶段提交文件
+
+- `ml/recommend.py`（SocialMF 梯度修正、use_social、cold_init、normalize_rows、blend_cold_start）
+- `tests/test_recommend.py`（7 组测试：基础/口径/社交目标下降/开关/初始化/融合）
+- `ml/exp_recommend.py`、`reports/recommend_exp/*`（主对比、消融、alpha×k 网格、冷启动策略、beta 敏感性、2 张 SVG、summary）
+- `reports/recommend.*`（修复后重跑的推荐基线）
+- `docs/socialmf_analysis.md`、`docs/experiment_log.md`、`docs/baseline_diff.md`、`README.md`
