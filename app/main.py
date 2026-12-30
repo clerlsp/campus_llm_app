@@ -6,10 +6,12 @@
 import json
 import os
 import sys
+import threading
 import time
 
 import numpy as np
 from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -34,11 +36,24 @@ MODEL_NAME = "itemknn"
 MODEL_TOPK = 30
 MAX_K = 50
 MAX_BATCH_USERS = 200
+MAX_TEXT_LEN = 2000
+MAX_AUDIT_LIMIT = 200
 # 缓存键带上算法名/参数/逻辑版本: 算法或过滤口径变化时必须让旧缓存自然失效
 MODEL_VERSION = f"{MODEL_NAME}-topk{MODEL_TOPK}-v2"
 ENGINE = {"rec": None, "llm": llm_client.LLMClient(), "S": None,
           "cache": {}, "audit": [], "cache_hits": 0, "cache_misses": 0,
-          "model_version": MODEL_VERSION}
+          "model_version": MODEL_VERSION, "lock": threading.RLock()}
+
+
+@app.exception_handler(RequestValidationError)
+async def _bad_request(request, exc):
+    """统一参数错误返回: 结构固定为 {"detail": "..."} 且状态码 400(而不是 422)。"""
+    return JSONResponse(status_code=400, content={"detail": "invalid request parameters"})
+
+
+@app.exception_handler(Exception)
+async def _server_error(request, exc):
+    return JSONResponse(status_code=500, content={"detail": "internal server error"})
 
 
 def cache_key(user_id, k):
@@ -48,9 +63,10 @@ def cache_key(user_id, k):
 
 def invalidate_cache():
     """清空推荐结果缓存并重置命中统计（重训模型 / 换算法后调用）。"""
-    ENGINE["cache"].clear()
-    ENGINE["cache_hits"] = 0
-    ENGINE["cache_misses"] = 0
+    with ENGINE["lock"]:
+        ENGINE["cache"].clear()
+        ENGINE["cache_hits"] = 0
+        ENGINE["cache_misses"] = 0
 
 
 @app.on_event("startup")
@@ -72,8 +88,10 @@ def index():
 
 @app.post("/api/login")
 def login(body: dict):
-    uid = body.get("user_id", "")
-    if uid not in {u["user_id"] for u in DATA["users"]}:
+    uid = body.get("user_id")
+    if not isinstance(uid, str) or not uid:
+        raise HTTPException(400, "user_id must be a non-empty string")
+    if uid not in USER_IDS:
         raise HTTPException(404, "user not found")
     return {"user_id": uid, "name": f"用户{uid[1:]}"}
 
@@ -81,11 +99,17 @@ def login(body: dict):
 @app.post("/api/publish")
 def publish(body: dict):
     """发布内容: 先过审核, 通过后才进入推荐池。"""
-    text = (body.get("text") or "").strip()
+    raw = body.get("text")
+    if not isinstance(raw, str):
+        raise HTTPException(400, "text must be a string")
+    text = raw.strip()
     if len(text) < 4:
         raise HTTPException(400, "text too short")
+    if len(text) > MAX_TEXT_LEN:
+        raise HTTPException(400, f"text too long (max {MAX_TEXT_LEN})")
     res = ENGINE["llm"].moderate(text)
-    ENGINE["audit"].append({"text": text, **res})
+    with ENGINE["lock"]:
+        ENGINE["audit"].append({"text": text, **res})
     return {"audit": res, "published": res["label"] == "normal"}
 
 
@@ -119,15 +143,20 @@ def _compute_recommendations(user_id, k):
 
 
 def _recommend_cached(user_id, k):
-    """单用户推荐(带缓存): 返回 (list, 是否命中缓存)。"""
+    """单用户推荐(带缓存): 返回 (list, 是否命中缓存)。
+
+    整个读写过程由可重入锁保护: uvicorn 线程池并发处理请求时,
+    避免同一键重复计算与命中计数丢失。
+    """
     ck = cache_key(user_id, k)
-    if ck in ENGINE["cache"]:
-        ENGINE["cache_hits"] += 1
-        return ENGINE["cache"][ck], True
-    ENGINE["cache_misses"] += 1
-    out = _compute_recommendations(user_id, k)
-    ENGINE["cache"][ck] = out
-    return out, False
+    with ENGINE["lock"]:
+        if ck in ENGINE["cache"]:
+            ENGINE["cache_hits"] += 1
+            return ENGINE["cache"][ck], True
+        ENGINE["cache_misses"] += 1
+        out = _compute_recommendations(user_id, k)
+        ENGINE["cache"][ck] = out
+        return out, False
 
 
 @app.get("/api/recommend")
@@ -135,6 +164,8 @@ def recommend(user_id: str, k: int = 10):
     """给指定用户返回 Top-K 推荐, 并附可核验的理由。"""
     if user_id not in USER_IDS:
         raise HTTPException(404, "user not found")
+    if not (1 <= k <= MAX_K):
+        raise HTTPException(400, f"k must be in [1, {MAX_K}]")
     out, hit = _recommend_cached(user_id, k)
     return JSONResponse(out, headers={"X-Cache": "HIT" if hit else "MISS",
                                       "X-Model-Version": ENGINE["model_version"]})
@@ -173,18 +204,24 @@ def recommend_batch(body: dict):
 
 @app.get("/api/audit")
 def audit(limit: int = 20):
-    return ENGINE["audit"][-limit:]
+    if not (1 <= limit <= MAX_AUDIT_LIMIT):
+        raise HTTPException(400, f"limit must be in [1, {MAX_AUDIT_LIMIT}]")
+    with ENGINE["lock"]:
+        return list(ENGINE["audit"][-limit:])
 
 
 @app.get("/api/stats")
 def stats():
     llm = ENGINE["llm"]
+    with ENGINE["lock"]:
+        cache_size = len(ENGINE["cache"])
+        hits, misses = ENGINE["cache_hits"], ENGINE["cache_misses"]
     return {"users": N_U, "items": N_I, "interactions": len(DATA["inter"]),
             "llm_backend": llm.backend, "llm_model": llm.model,
             "llm_calls": llm.calls, "llm_degraded_calls": llm.degraded_calls,
             "llm_fallback_calls": llm.fallback_calls,
-            "warm_sec": ENGINE.get("warm_sec"), "cache_size": len(ENGINE["cache"]),
-            "cache_hits": ENGINE["cache_hits"], "cache_misses": ENGINE["cache_misses"],
+            "warm_sec": ENGINE.get("warm_sec"), "cache_size": cache_size,
+            "cache_hits": hits, "cache_misses": misses,
             "model_version": ENGINE["model_version"]}
 
 

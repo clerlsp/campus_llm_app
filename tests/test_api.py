@@ -207,10 +207,56 @@ def test_batch_recommend(base):
         assert st == 400, (body.keys(), st, payload)
 
 
+def test_validation_and_errors(base):
+    """非法参数统一返回 400 + {"detail": ...}, 未知用户 404, 不出现未捕获 500。"""
+    cases = [
+        ("/api/recommend?user_id=u0012&k=0", "GET", None, 400),
+        ("/api/recommend?user_id=u0012&k=51", "GET", None, 400),
+        ("/api/recommend?user_id=u0012&k=abc", "GET", None, 400),
+        ("/api/recommend?user_id=ghost&k=5", "GET", None, 404),
+        ("/api/login", "POST", {"user_id": 123}, 400),
+        ("/api/login", "POST", {"user_id": "ghost"}, 404),
+        ("/api/publish", "POST", {"text": "abc"}, 400),
+        ("/api/publish", "POST", {"text": 123}, 400),
+        ("/api/publish", "POST", {"text": "ok" * (APP.MAX_TEXT_LEN + 1)}, 400),
+        ("/api/audit?limit=0", "GET", None, 400),
+        ("/api/audit?limit=201", "GET", None, 400),
+    ]
+    for path, method, body, expected in cases:
+        st, payload, _ = call(base, path, method, body)
+        assert st == expected, (path, method, body, st, payload)
+        assert isinstance(payload, dict) and "detail" in payload, (path, payload)
+    st, payload, _ = call(base, "/api/login", "POST", {"user_id": "u0012"})
+    assert st == 200 and payload["name"] == "用户0012", payload
+    st, payload, _ = call(base, "/api/audit?limit=3")
+    assert st == 200 and isinstance(payload, list) and len(payload) <= 3
+
+
+def test_concurrent_requests(base):
+    """并发请求同一/不同用户: 全部成功, 缓存条目数正确, 命中+未命中计数不丢失。"""
+    from concurrent.futures import ThreadPoolExecutor
+
+    _reset_state()
+    uids = ["u0012", "u0010", "u0009", "u0008"]
+
+    def task(i):
+        uid = uids[i % len(uids)]
+        st, payload, _ = call(base, f"/api/recommend?user_id={uid}&k=5")
+        return st, (len(payload) if isinstance(payload, list) else -1)
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        res = list(ex.map(task, range(40)))
+    assert all(st == 200 for st, _ in res), res
+    assert len(APP.ENGINE["cache"]) == len(uids), list(APP.ENGINE["cache"])
+    total = APP.ENGINE["cache_hits"] + APP.ENGINE["cache_misses"]
+    assert total == 40, (APP.ENGINE["cache_hits"], APP.ENGINE["cache_misses"])
+
+
 def main():
     with TestServer() as srv:
         for fn in [test_recommend_excludes_read_items, test_score_matrix_precomputed,
-                   test_cache_hit_miss_and_version_key, test_batch_recommend]:
+                   test_cache_hit_miss_and_version_key, test_batch_recommend,
+                   test_validation_and_errors, test_concurrent_requests]:
             _reset_state()
             fn(srv.base)
             print("PASS", fn.__name__)
