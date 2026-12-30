@@ -1,0 +1,7 @@
+﻿model,users_evaluated,users_with_list,mean_list_len,category_diversity,intra_list_diversity,novelty_bits,coverage
+popularity,320,320,10.0,0.5713,0.5763,5.6326,0.8667
+itemknn,320,320,10.0,0.5319,0.5059,5.8472,1.0
+mf,320,320,10.0,0.7056,0.5745,5.9212,1.0
+socialmf_legacy,320,320,10.0,0.75,0.5871,5.9406,1.0
+socialmf_fixed,320,320,10.0,0.6469,0.5601,5.9104,1.0
+socialmf_tuned_fusion,320,320,10.0,0.5675,0.5394,5.8925,1.0

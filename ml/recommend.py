@@ -169,3 +169,55 @@ def blend_cold_start(S, S_fallback, R_train, beta=0.8, min_inter=3):
     out[cold] = ((1.0 - b) * normalize_rows(S[cold])
                  + b * normalize_rows(S_fallback[cold]))
     return out
+
+
+def explain_recommendation(user_idx, item_idx, R_train, categories, titles=None,
+                           top_evidence=2):
+    """生成可核验的推荐理由(只引用训练交互矩阵里能查到的统计量)。
+
+    依据类型 basis["type"]:
+      - category_history      用户已读过同类内容: 给出已读总数、同类已读数和证据物品;
+      - category_popularity   用户有已读但未涉及该类别: 回退到该内容全站已读人数;
+      - popularity_cold       用户无任何已读(冷启动): 只能回退到全站热度。
+    证据物品 evidence_item_ids 均属于该用户在 R_train 中已交互的集合, 可逐条核对。
+    """
+    row = np.asarray(R_train[user_idx])
+    read_idx = np.where(row > 0)[0]
+    read_total = int(len(read_idx))
+    cat = categories[item_idx]
+    support = int((np.asarray(R_train[:, item_idx]) > 0).sum())
+    same = [int(j) for j in read_idx if categories[int(j)] == cat]
+
+    def _title(j):
+        if titles is not None:
+            return str(titles[j])
+        return f"i{j + 1:04d}"
+
+    if read_total == 0:
+        basis = {"type": "popularity_cold", "category": cat, "read_total": 0,
+                 "same_category_read": 0, "category_ratio": 0.0,
+                 "evidence_item_ids": [], "evidence_titles": [], "support": support}
+        reason = f"你还没有阅读记录，该内容为《{cat}》类热门（{support} 人已读）"
+        return {"reason": reason, "basis": basis}
+
+    if same:
+        ev = same[:top_evidence]
+        ev_ids = [f"i{j + 1:04d}" for j in ev]
+        ev_titles = [_title(j) for j in ev]
+        ratio = round(len(same) / read_total, 4)
+        basis = {"type": "category_history", "category": cat,
+                 "read_total": read_total, "same_category_read": len(same),
+                 "category_ratio": ratio, "evidence_item_ids": ev_ids,
+                 "evidence_titles": ev_titles, "support": len(same)}
+        titles_txt = "、".join(f"《{t}》" for t in ev_titles)
+        reason = (f"你已读 {read_total} 条内容，其中 {len(same)} 条属于《{cat}》"
+                  f"（如{titles_txt}），与该内容同类")
+        return {"reason": reason, "basis": basis}
+
+    basis = {"type": "category_popularity", "category": cat,
+             "read_total": read_total, "same_category_read": 0,
+             "category_ratio": 0.0, "evidence_item_ids": [],
+             "evidence_titles": [], "support": support}
+    reason = (f"你已读的 {read_total} 条内容未涉及《{cat}》，"
+              f"该内容为《{cat}》类热门（{support} 人已读）")
+    return {"reason": reason, "basis": basis}

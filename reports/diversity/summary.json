@@ -1,0 +1,75 @@
+{
+  "protocol": {
+    "k": 10,
+    "split_seed": 42,
+    "model_seed": 42,
+    "item_topk": 30,
+    "blend_beta": 0.8,
+    "n_users": 320,
+    "n_items": 60,
+    "n_categories": 5
+  },
+  "rows": [
+    {
+      "model": "popularity",
+      "users_evaluated": 320,
+      "category_diversity": 0.5713,
+      "intra_list_diversity": 0.5763,
+      "novelty_bits": 5.6326,
+      "coverage": 0.8667,
+      "mean_list_len": 10.0,
+      "users_with_list": 320
+    },
+    {
+      "model": "itemknn",
+      "users_evaluated": 320,
+      "category_diversity": 0.5319,
+      "intra_list_diversity": 0.5059,
+      "novelty_bits": 5.8472,
+      "coverage": 1.0,
+      "mean_list_len": 10.0,
+      "users_with_list": 320
+    },
+    {
+      "model": "mf",
+      "users_evaluated": 320,
+      "category_diversity": 0.7056,
+      "intra_list_diversity": 0.5745,
+      "novelty_bits": 5.9212,
+      "coverage": 1.0,
+      "mean_list_len": 10.0,
+      "users_with_list": 320
+    },
+    {
+      "model": "socialmf_legacy",
+      "users_evaluated": 320,
+      "category_diversity": 0.75,
+      "intra_list_diversity": 0.5871,
+      "novelty_bits": 5.9406,
+      "coverage": 1.0,
+      "mean_list_len": 10.0,
+      "users_with_list": 320
+    },
+    {
+      "model": "socialmf_fixed",
+      "users_evaluated": 320,
+      "category_diversity": 0.6469,
+      "intra_list_diversity": 0.5601,
+      "novelty_bits": 5.9104,
+      "coverage": 1.0,
+      "mean_list_len": 10.0,
+      "users_with_list": 320
+    },
+    {
+      "model": "socialmf_tuned_fusion",
+      "users_evaluated": 320,
+      "category_diversity": 0.5675,
+      "intra_list_diversity": 0.5394,
+      "novelty_bits": 5.8925,
+      "coverage": 1.0,
+      "mean_list_len": 10.0,
+      "users_with_list": 320
+    }
+  ],
+  "cost_sec": 5.9
+}

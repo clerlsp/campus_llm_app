@@ -38,9 +38,14 @@ python ml/train.py --all                   # 跑全部基线, 结果写入 repor
 python ml/exp_hyperparam.py                # 必做1 超参数实验 -> reports/hyperparam/
 python ml/exp_llm.py                       # 必做3 审核模块改造实验 -> reports/llm_audit/
 python ml/exp_recommend.py                 # 必做2 SocialMF 冷启动复现与改进实验 -> reports/recommend_exp/
+python ml/bench_api.py                     # 必做4 性能基准（缓存/批处理 P50/P95 分解） -> reports/perf/
+python ml/exp_diversity.py                 # 选做 多样性与新颖性对比 -> reports/diversity/
 python tests/test_llm_client.py            # 审核模块单元测试（证据/解析/重试/降级）
-python tests/test_recommend.py             # 推荐算法单元测试（含社交正则梯度/冷启动/融合）
+python tests/test_recommend.py             # 推荐算法单元测试（含社交正则梯度/冷启动/融合/可核验理由）
+python tests/test_api.py                   # 接口层端到端测试（过滤/缓存/批量/校验/并发/主流程）
 python app/main.py                         # 打开 http://127.0.0.1:8000
+# 或一次性复现全部实验与测试（macOS/Linux/Git Bash）:
+bash scripts/run_all.sh
 ```
 
 ## 3. 目录
@@ -56,17 +61,24 @@ ml/exp_hyperparam.py 必做1 超参数验证实验（逻辑回归网格搜索 / 
 ml/exp_llm.py       必做3 审核模块改造实验（改造前后指标 / 脏 JSON 重试 / 降级 / 证据对比）
 ml/exp_recommend.py 必做2 推荐实验（旧实现复现 / 消融 / alpha×k 敏感性 / 冷启动策略与 beta 敏感性）
 tests/test_llm_client.py 审核模块单元测试（仅标准库，直接 python 运行）
-tests/test_recommend.py  推荐算法单元测试（社交目标下降 / 开关退化 / 冷启动初始化与融合）
-app/main.py         FastAPI 后端（登录 / 发布 / 推荐流 / 审核记录）
-app/static/         前端页面（审核结果展示证据片段与降级标记）
+tests/test_recommend.py  推荐算法单元测试（社交目标下降 / 开关退化 / 冷启动初始化与融合 / 可核验理由）
+tests/test_api.py   接口层端到端测试（推荐过滤 / 缓存版本键 / 批量接口 / 参数校验 / 并发 / 主流程）
+ml/bench_api.py     必做4 性能基准：原始实现/预计算/缓存命中/HTTP/批量 五阶段 P50/P95 分解
+ml/exp_diversity.py 选做实验：Top-10 类别多样性、列表内多样性、新颖度与覆盖率对比
+app/main.py         FastAPI 后端（登录 / 发布 / 推荐流 / 审核记录 / 批量推荐 / 性能统计）
+app/static/         前端页面（推荐理由依据 / 审核证据高亮 / 降级标记 / 缓存与模型版本）
 scripts/gen_data.py 数据生成
 reports/            基线实验结果（JSON + Markdown）
 reports/hyperparam/ 必做1 搜索日志、选参结果与 SVG 曲线（python ml/exp_hyperparam.py 生成）
 reports/llm_audit/  必做3 审核改造实验产物、对比图与 summary.md（python ml/exp_llm.py 生成）
 reports/recommend_exp/ 必做2 推荐实验产物（主对比/消融/敏感性/冷启动策略/图/summary.md）
+reports/perf/       必做4 性能基准（latency.csv / summary.json / summary.md / latency_p95.svg）
+reports/diversity/  选做 多样性实验（diversity_metrics.csv / summary.md / 2 张 SVG）
 docs/实验任务书.md   任务书源文件
 docs/baseline_diff.md / docs/experiment_log.md  基线差异记录与分阶段实验记录
 docs/socialmf_analysis.md  SocialMF 冷启动根因分析与改进记录
+docs/perf_explain_analysis.md  性能优化与可解释性分析（缺陷修正/缓存设计/P95 分解）
+docs/最终实验报告.md / docs/答辩提纲.md  全阶段汇总报告与演示答辩提纲
 ```
 
 ## 4. 注意

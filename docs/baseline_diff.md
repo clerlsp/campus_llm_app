@@ -51,4 +51,7 @@ python ml/train.py --all
 | `moderate` 解析失败静默判 normal、无重试/降级 | 已修复 | 第 2 阶段；重试 + 规则兜底 + `degraded/fallback`（`docs/experiment_log.md` 第 2 阶段） |
 | 后端配置兜底落到 local、mock 模型名错误 | 已修复 | 第 2 阶段；mock 显示 `rule-mock`，未知后端显式映射 mock |
 | SocialMF 社交正则梯度符号相反 | 已修复 | 第 3 阶段；`-= lr*2*alpha*diff`，冷启动 P@10 0.01→0.045（调参+初始化+融合，3 种子均值），见 `docs/socialmf_analysis.md` / `reports/recommend_exp/` |
-| 推荐接口 `R[i, j] > 0` 保留已交互内容、缓存键缺版本 | 待修复 | 计划第 4 阶段（必做 4/5） |
+| 推荐接口 `R[i, j] > 0` 保留已交互内容 | 已修复 | 第 4 阶段；改为 `R[i, j] == 0`，`tests/test_api.py::test_recommend_excludes_read_items`（修复前失败→通过） |
+| 每次请求重算评分矩阵、缓存键缺模型版本、无批量接口 | 已优化 | 第 4 阶段；启动时预计算 `S`；缓存键 `{model_version}:{user_id}:{k}`；新增 `/api/recommend_batch`；`reports/perf/summary.md` |
+| 推荐理由为固定模板、无依据，且每候选调用一次 LLM 改写 | 已修复 | 第 4 阶段；`recommend.explain_recommendation` 返回可核验 `reason_basis`，理由本地生成（`docs/perf_explain_analysis.md`） |
+| 接口无参数校验、缓存/审核记录无并发保护 | 已修复 | 第 4 阶段；统一 400/404/500 错误结构 + `RLock`；`test_validation_and_errors` / `test_concurrent_requests` |
