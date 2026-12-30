@@ -95,9 +95,11 @@ def _reset_state():
     with APP.ENGINE["lock"] if "lock" in APP.ENGINE else _null_ctx():
         APP.ENGINE["cache"].clear()
         APP.ENGINE["audit"].clear()
-        for k in ("cache_hits", "cache_misses"):
+        for k in ("cache_hits", "cache_misses", "req_count"):
             if k in APP.ENGINE:
                 APP.ENGINE[k] = 0
+        if "latencies_ms" in APP.ENGINE:
+            APP.ENGINE["latencies_ms"].clear()
 
 
 class _null_ctx:
@@ -252,11 +254,29 @@ def test_concurrent_requests(base):
     assert total == 40, (APP.ENGINE["cache_hits"], APP.ENGINE["cache_misses"])
 
 
+def test_stats_and_latency(base):
+    """统计接口应返回缓存命中率与最近请求的耗时 P50/P95。"""
+    _reset_state()
+    st, s0, _ = call(base, "/api/stats")
+    assert st == 200 and s0["req_count"] == 0 and s0["latency_ms_p95"] is None, s0
+    sizes = (5, 6, 5, 7)
+    for k in sizes:
+        st, _, _ = call(base, f"/api/recommend?user_id=u0012&k={k}")
+        assert st == 200
+    st, s1, _ = call(base, "/api/stats")
+    assert st == 200, s1
+    assert s1["req_count"] == len(sizes) and s1["latency_samples"] == len(sizes), s1
+    assert 0 <= s1["latency_ms_p50"] <= s1["latency_ms_p95"] <= 200, s1
+    assert abs(s1["cache_hit_rate"] - 0.25) < 1e-6, s1
+    assert s1["model_version"] == APP.MODEL_VERSION and s1["cache_size"] == 3, s1
+
+
 def main():
     with TestServer() as srv:
         for fn in [test_recommend_excludes_read_items, test_score_matrix_precomputed,
                    test_cache_hit_miss_and_version_key, test_batch_recommend,
-                   test_validation_and_errors, test_concurrent_requests]:
+                   test_validation_and_errors, test_concurrent_requests,
+                   test_stats_and_latency]:
             _reset_state()
             fn(srv.base)
             print("PASS", fn.__name__)

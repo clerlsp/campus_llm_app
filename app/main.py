@@ -40,9 +40,21 @@ MAX_TEXT_LEN = 2000
 MAX_AUDIT_LIMIT = 200
 # 缓存键带上算法名/参数/逻辑版本: 算法或过滤口径变化时必须让旧缓存自然失效
 MODEL_VERSION = f"{MODEL_NAME}-topk{MODEL_TOPK}-v2"
+LATENCY_WINDOW = 500  # 仅保留最近 500 次请求耗时用于实时 P50/P95
 ENGINE = {"rec": None, "llm": llm_client.LLMClient(), "S": None,
           "cache": {}, "audit": [], "cache_hits": 0, "cache_misses": 0,
-          "model_version": MODEL_VERSION, "lock": threading.RLock()}
+          "model_version": MODEL_VERSION, "lock": threading.RLock(),
+          "latencies_ms": [], "req_count": 0}
+
+
+def _record_latency(ms):
+    """记录一次推荐接口的耗时(毫秒), 滑动保留最近 LATENCY_WINDOW 条。"""
+    with ENGINE["lock"]:
+        buf = ENGINE["latencies_ms"]
+        buf.append(float(ms))
+        if len(buf) > LATENCY_WINDOW:
+            del buf[:len(buf) - LATENCY_WINDOW]
+        ENGINE["req_count"] += 1
 
 
 @app.exception_handler(RequestValidationError)
@@ -166,9 +178,13 @@ def recommend(user_id: str, k: int = 10):
         raise HTTPException(404, "user not found")
     if not (1 <= k <= MAX_K):
         raise HTTPException(400, f"k must be in [1, {MAX_K}]")
+    t0 = time.perf_counter()
     out, hit = _recommend_cached(user_id, k)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    _record_latency(elapsed_ms)
     return JSONResponse(out, headers={"X-Cache": "HIT" if hit else "MISS",
-                                      "X-Model-Version": ENGINE["model_version"]})
+                                      "X-Model-Version": ENGINE["model_version"],
+                                      "X-Elapsed-Ms": f"{elapsed_ms:.3f}"})
 
 
 @app.post("/api/recommend_batch")
@@ -189,6 +205,7 @@ def recommend_batch(body: dict):
         raise HTTPException(400, "k must be an integer")
     if not (1 <= k <= MAX_K):
         raise HTTPException(400, f"k must be in [1, {MAX_K}]")
+    t0 = time.perf_counter()
     results, errors, hits = {}, {}, 0
     for uid in dict.fromkeys(user_ids):  # 去重并保持输入顺序
         if not isinstance(uid, str) or uid not in USER_IDS:
@@ -197,8 +214,11 @@ def recommend_batch(body: dict):
         out, hit = _recommend_cached(uid, k)
         results[uid] = out
         hits += int(hit)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    _record_latency(elapsed_ms)
     return {"model_version": ENGINE["model_version"], "k": k,
             "count": len(results), "cache_hits": hits,
+            "latency_ms": round(elapsed_ms, 3),
             "results": results, "errors": errors}
 
 
@@ -216,13 +236,24 @@ def stats():
     with ENGINE["lock"]:
         cache_size = len(ENGINE["cache"])
         hits, misses = ENGINE["cache_hits"], ENGINE["cache_misses"]
+        lat = list(ENGINE["latencies_ms"])
+        req_count = ENGINE["req_count"]
+    total = hits + misses
+    perf = {"req_count": req_count, "latency_samples": len(lat),
+            "cache_hit_rate": round(hits / total, 4) if total else None,
+            "latency_ms_avg": None, "latency_ms_p50": None, "latency_ms_p95": None}
+    if lat:
+        arr = np.asarray(lat, dtype=np.float64)
+        perf.update({"latency_ms_avg": round(float(arr.mean()), 3),
+                     "latency_ms_p50": round(float(np.percentile(arr, 50)), 3),
+                     "latency_ms_p95": round(float(np.percentile(arr, 95)), 3)})
     return {"users": N_U, "items": N_I, "interactions": len(DATA["inter"]),
             "llm_backend": llm.backend, "llm_model": llm.model,
             "llm_calls": llm.calls, "llm_degraded_calls": llm.degraded_calls,
             "llm_fallback_calls": llm.fallback_calls,
             "warm_sec": ENGINE.get("warm_sec"), "cache_size": cache_size,
             "cache_hits": hits, "cache_misses": misses,
-            "model_version": ENGINE["model_version"]}
+            "model_version": ENGINE["model_version"], **perf}
 
 
 if __name__ == "__main__":
