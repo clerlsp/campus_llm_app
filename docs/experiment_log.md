@@ -196,3 +196,68 @@
 - `ml/exp_recommend.py`、`reports/recommend_exp/*`（主对比、消融、alpha×k 网格、冷启动策略、beta 敏感性、2 张 SVG、summary）
 - `reports/recommend.*`（修复后重跑的推荐基线）
 - `docs/socialmf_analysis.md`、`docs/experiment_log.md`、`docs/baseline_diff.md`、`README.md`
+
+---
+
+# 实验记录 · 第 4 阶段：工程性能优化与可解释性（必做 4 / 5）+ 选做多样性实验
+
+- 日期：2026-12-30
+- 分支：`feature/perf-explain`；范围：推荐接口过滤缺陷修复、评分矩阵预计算、结果缓存（版本键）、批量接口、可核验推荐理由、前端展示、参数校验与并发保护、性能基准、选做多样性与新颖性
+- 环境：Python 3.13 / numpy 2.5.5 / fastapi / uvicorn；数据 seed=20260101；模型版本 `itemknn-topk30-v2`
+- 一键复现：`python tests/test_api.py`（8 组）、`python tests/test_recommend.py`（8 组）、`python ml/bench_api.py`（→ `reports/perf/`）、`python ml/exp_diversity.py`（→ `reports/diversity/`）
+
+## 1. 修正的接口缺陷
+
+| # | 原实现 | 修正 | 测试证据 |
+|---|---|---|---|
+| 1 | `cand = [... if R[i, j] > 0][:k]` 与注释“只保留未读候选”相反 | 改为 `R[i, j] == 0`；抽出 `_compute_recommendations`；已读全部 60 条的用户返回空列表 | `test_api.py::test_recommend_excludes_read_items`（修复前给 `u0001` 返回 10 条已读内容，修复后通过） |
+| 2 | 每请求执行 `rec.score(R)` | 启动时预计算 `ENGINE["S"]`；`test_score_matrix_precomputed` 把 `score` 打桩抛错仍成功 | `test_score_matrix_precomputed` |
+| 3 | 缓存键 `user_id:k`，无版本 | `{model_version}:{user_id}:{k}` + `invalidate_cache()` + `X-Cache` / `X-Model-Version` 头 | `test_cache_hit_miss_and_version_key` |
+| 4 | 无批量接口 | `POST /api/recommend_batch`（去重、逐用户错误、上限 200） | `test_batch_recommend` |
+| 5 | 每候选一次 LLM 改写理由，且为固定模板 | `explain_recommendation` 本地生成可核验理由 + `reason_basis` | `test_explain_recommendation_verifiable`、`test_recommend_excludes_read_items` |
+| 6 | 无参数校验、无并发保护 | 统一 400/404/500 `{"detail": ...}`；`RLock` 保护缓存/审核/统计 | `test_validation_and_errors`、`test_concurrent_requests` |
+| 7 | 统计接口缺性能指标 | `/api/stats` 增加 `req_count / cache_hit_rate / latency_ms_avg|p50|p95`（最近 500 次窗口） | `test_stats_and_latency` |
+
+## 2. 性能基准（必做 4，`reports/perf/summary.md`）
+
+| 阶段 | n | P50(ms) | P95(ms) | 说明 |
+|---|---|---|---|---|
+| A_legacy_handler | 200 | 0.2865 | 0.3929 | 每请求重算 `score(R)` + 过滤写反 + 每候选 LLM 改写 |
+| B_precomputed_handler | 200 | 0.0804 | 0.0974 | 预计算 S + 本地可核验理由（未命中缓存） |
+| C_cache_hit_handler | 400 | 0.0005 | 0.0006 | 命中结果缓存（加锁读取） |
+| D_http_single_hit | 120 | 11.8423 | 14.2484 | HTTP 单条命中（端到端） |
+| E_http_single_miss | 60 | 12.2773 | 15.2666 | HTTP 单条未命中（端到端） |
+| F1_http_32_singles | 30 | 9.4061 | 11.0235 | 32 用户逐个请求，摊薄到每用户 |
+| F2_http_batch_32_users | 30 | 0.5234 | 0.6317 | 一次批量返回 32 用户（缓存命中），摊薄到每用户 |
+| F3_http_batch_32_cold | 10 | 0.6367 | 0.6638 | 一次批量返回 32 用户（全未命中），摊薄到每用户 |
+
+P95 加速比：A→B **4.03×**；B→C **162.33×**；E→D **1.07×**（端到端由 HTTP 开销主导）；32 单条 → 批量每用户 **17.45×**。分解结论见 `docs/perf_explain_analysis.md`。
+
+## 3. 可解释性（必做 5）
+
+- 每条推荐固定返回 `reason` 与 `reason_basis`（`type` 三选一：`category_history` / `category_popularity` / `popularity_cold`；含 `read_total`、`same_category_read`、`category_ratio`、`evidence_item_ids/titles`、`support`）；证据物品均属于该用户已读集合。
+- 示例（`u0012` → `i0007`）：`你已读 46 条内容，其中 8 条属于《社团活动》（如《内容2》、《内容12》），与该内容同类`。
+- 前端推荐卡片展示理由 + 依据文本；发布反馈与审核记录用 `<mark>` 高亮证据片段（先切分再转义）；顶栏显示模型版本与缓存命中数。
+- 审核结果证据回溯沿用第 2 阶段：非 normal 96/96 可在原文定位，`evidence_span` 与原文一致 96/96，触发词覆盖 100%。
+
+## 4. 选做：多样性与新颖性（`reports/diversity/summary.md`）
+
+协议：8:2 留出（split seed=42），每用户 Top-10（排除训练已读），类别 5 类。
+
+| 模型 | 类别多样性 | 列表内多样性 | 新颖度(bit) | 覆盖率 |
+|---|---|---|---|---|
+| popularity | 0.5713 | 0.5763 | 5.6326 | 0.8667 |
+| itemknn | 0.5319 | 0.5059 | 5.8472 | 1.0 |
+| mf | 0.7056 | 0.5745 | 5.9212 | 1.0 |
+| socialmf_legacy | 0.75 | 0.5871 | 5.9406 | 1.0 |
+| socialmf_fixed | 0.6469 | 0.5601 | 5.9104 | 1.0 |
+| socialmf_tuned_fusion | 0.5675 | 0.5394 | 5.8925 | 1.0 |
+
+结论：ItemKNN 准确率最高但多样性最低；旧版 SocialMF 多样性最高恰因其推荐质量差（P@10 0.1422）；必做 2 最优方案 `socialmf_tuned_fusion` 与 ItemKNN 准确率接近（0.2071 vs 0.2091）且多样性/新颖度略高，是较均衡方案。
+
+## 5. 本阶段提交文件
+
+- 代码：`app/main.py`、`app/static/index.html`、`ml/recommend.py`（`explain_recommendation`）、`ml/bench_api.py`、`ml/exp_diversity.py`
+- 测试：`tests/test_api.py`（8 组）、`tests/test_recommend.py`（新增可核验理由测试，共 8 组）
+- 结果：`reports/perf/*`、`reports/diversity/*`、`docs/perf_explain_analysis.md`
+- 文档：`docs/experiment_log.md`、`docs/baseline_diff.md`、`README.md`、`docs/答辩提纲.md`、`docs/最终实验报告.md`
