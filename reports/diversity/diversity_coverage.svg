@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="460" viewBox="0 0 860 460" font-family="Microsoft YaHei, sans-serif">
+<rect width="860" height="460" fill="#ffffff"/>
+<text x="430" y="26" text-anchor="middle" font-size="16" font-weight="600" fill="#111827">Top-10 推荐列表的多样性/覆盖率（比例，越大越好）</text>
+<line x1="70" y1="390.0" x2="690" y2="390.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="62" y="394.0" text-anchor="end" font-size="11" fill="#6b7280">0.000</text>
+<line x1="70" y1="321.2" x2="690" y2="321.2" stroke="#e5e7eb" stroke-width="1"/>
+<text x="62" y="325.2" text-anchor="end" font-size="11" fill="#6b7280">0.236</text>
+<line x1="70" y1="252.4" x2="690" y2="252.4" stroke="#e5e7eb" stroke-width="1"/>
+<text x="62" y="256.4" text-anchor="end" font-size="11" fill="#6b7280">0.472</text>
+<line x1="70" y1="183.6" x2="690" y2="183.6" stroke="#e5e7eb" stroke-width="1"/>
+<text x="62" y="187.6" text-anchor="end" font-size="11" fill="#6b7280">0.708</text>
+<line x1="70" y1="114.8" x2="690" y2="114.8" stroke="#e5e7eb" stroke-width="1"/>
+<text x="62" y="118.8" text-anchor="end" font-size="11" fill="#6b7280">0.944</text>
+<line x1="70" y1="46.0" x2="690" y2="46.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="62" y="50.0" text-anchor="end" font-size="11" fill="#6b7280">1.180</text>
+<line x1="70" y1="390" x2="690" y2="390" stroke="#374151"/>
+<line x1="70" y1="46" x2="70" y2="390" stroke="#374151"/>
+<text x="16" y="218" text-anchor="middle" font-size="12" fill="#374151" transform="rotate(-90 16 218)">比例</text>
+<rect x="84.5" y="223.5" width="22.8" height="166.5" fill="#2563eb"/>
+<rect x="109.3" y="222.0" width="22.8" height="168.0" fill="#dc2626"/>
+<rect x="134.1" y="137.3" width="22.8" height="252.7" fill="#16a34a"/>
+<text x="121.7" y="406" text-anchor="middle" font-size="10" fill="#374151" transform="rotate(-20 121.7 406)">popularity</text>
+<rect x="187.8" y="234.9" width="22.8" height="155.1" fill="#2563eb"/>
+<rect x="212.6" y="242.5" width="22.8" height="147.5" fill="#dc2626"/>
+<rect x="237.4" y="98.5" width="22.8" height="291.5" fill="#16a34a"/>
+<text x="225.0" y="406" text-anchor="middle" font-size="10" fill="#374151" transform="rotate(-20 225.0 406)">itemknn</text>
+<rect x="291.1" y="184.3" width="22.8" height="205.7" fill="#2563eb"/>
+<rect x="315.9" y="222.5" width="22.8" height="167.5" fill="#dc2626"/>
+<rect x="340.7" y="98.5" width="22.8" height="291.5" fill="#16a34a"/>
+<text x="328.3" y="406" text-anchor="middle" font-size="10" fill="#374151" transform="rotate(-20 328.3 406)">mf</text>
+<rect x="394.5" y="171.4" width="22.8" height="218.6" fill="#2563eb"/>
+<rect x="419.3" y="218.8" width="22.8" height="171.2" fill="#dc2626"/>
+<rect x="444.1" y="98.5" width="22.8" height="291.5" fill="#16a34a"/>
+<text x="431.7" y="406" text-anchor="middle" font-size="10" fill="#374151" transform="rotate(-20 431.7 406)">socialmf_legacy</text>
+<rect x="497.8" y="201.4" width="22.8" height="188.6" fill="#2563eb"/>
+<rect x="522.6" y="226.7" width="22.8" height="163.3" fill="#dc2626"/>
+<rect x="547.4" y="98.5" width="22.8" height="291.5" fill="#16a34a"/>
+<text x="535.0" y="406" text-anchor="middle" font-size="10" fill="#374151" transform="rotate(-20 535.0 406)">socialmf_fixed</text>
+<rect x="601.1" y="224.6" width="22.8" height="165.4" fill="#2563eb"/>
+<rect x="625.9" y="232.8" width="22.8" height="157.2" fill="#dc2626"/>
+<rect x="650.7" y="98.5" width="22.8" height="291.5" fill="#16a34a"/>
+<text x="638.3" y="406" text-anchor="middle" font-size="10" fill="#374151" transform="rotate(-20 638.3 406)">socialmf_tuned_fusion</text>
+<rect x="706" y="47" width="14" height="10" fill="#2563eb"/>
+<text x="726" y="57" font-size="11" fill="#374151">类别多样性</text>
+<rect x="706" y="66" width="14" height="10" fill="#dc2626"/>
+<text x="726" y="76" font-size="11" fill="#374151">列表内多样性</text>
+<rect x="706" y="85" width="14" height="10" fill="#16a34a"/>
+<text x="726" y="95" font-size="11" fill="#374151">覆盖率</text>
+</svg>
