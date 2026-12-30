@@ -176,10 +176,33 @@ def test_cache_hit_miss_and_version_key(base):
     assert status == 200 and _hdr(headers, "X-Cache") == "MISS"
 
 
+def test_batch_recommend(base):
+    """批量接口: 多用户一次返回, 复用单用户结果与缓存, 无效用户进 errors, 重复去重。"""
+    _reset_state()
+    status, batch, _ = call(base, "/api/recommend_batch", "POST",
+                            {"user_ids": ["u0012", "u0010", "ghost", "u0012"], "k": 5})
+    assert status == 200, (status, batch)
+    assert batch["count"] == 2 and set(batch["results"]) == {"u0012", "u0010"}, batch
+    assert "ghost" in batch["errors"], batch["errors"]
+    for uid in ("u0012", "u0010"):
+        assert len(batch["results"][uid]) == 5, (uid, batch["results"][uid])
+        s2, single, _ = call(base, f"/api/recommend?user_id={uid}&k=5")
+        assert s2 == 200 and batch["results"][uid] == single, uid
+    # 第二次批量请求全部命中缓存
+    status, batch2, _ = call(base, "/api/recommend_batch", "POST",
+                             {"user_ids": ["u0012", "u0010"], "k": 5})
+    assert status == 200 and batch2["cache_hits"] == 2, batch2
+    # 参数异常
+    for body in ({"user_ids": []}, {"user_ids": "u0012"}, {"user_ids": ["u0012"], "k": 0},
+                 {"user_ids": ["x"] * (APP.MAX_BATCH_USERS + 1)}):
+        st, payload, _ = call(base, "/api/recommend_batch", "POST", body)
+        assert st == 400, (body.keys(), st, payload)
+
+
 def main():
     with TestServer() as srv:
         for fn in [test_recommend_excludes_read_items, test_score_matrix_precomputed,
-                   test_cache_hit_miss_and_version_key]:
+                   test_cache_hit_miss_and_version_key, test_batch_recommend]:
             _reset_state()
             fn(srv.base)
             print("PASS", fn.__name__)

@@ -32,6 +32,8 @@ app = FastAPI(title="Campus Rec & Moderation")
 app.mount("/static", StaticFiles(directory=os.path.join(BASE, "app", "static")), name="static")
 MODEL_NAME = "itemknn"
 MODEL_TOPK = 30
+MAX_K = 50
+MAX_BATCH_USERS = 200
 # 缓存键带上算法名/参数/逻辑版本: 算法或过滤口径变化时必须让旧缓存自然失效
 MODEL_VERSION = f"{MODEL_NAME}-topk{MODEL_TOPK}-v2"
 ENGINE = {"rec": None, "llm": llm_client.LLMClient(), "S": None,
@@ -111,22 +113,57 @@ def _compute_recommendations(user_id, k):
     return out
 
 
+def _recommend_cached(user_id, k):
+    """单用户推荐(带缓存): 返回 (list, 是否命中缓存)。"""
+    ck = cache_key(user_id, k)
+    if ck in ENGINE["cache"]:
+        ENGINE["cache_hits"] += 1
+        return ENGINE["cache"][ck], True
+    ENGINE["cache_misses"] += 1
+    out = _compute_recommendations(user_id, k)
+    ENGINE["cache"][ck] = out
+    return out, False
+
+
 @app.get("/api/recommend")
 def recommend(user_id: str, k: int = 10):
     """给指定用户返回 Top-K 推荐, 并附可核验的理由。"""
     if user_id not in USER_IDS:
         raise HTTPException(404, "user not found")
-    ck = cache_key(user_id, k)
-    hit = ck in ENGINE["cache"]
-    if hit:
-        ENGINE["cache_hits"] += 1
-        out = ENGINE["cache"][ck]
-    else:
-        ENGINE["cache_misses"] += 1
-        out = _compute_recommendations(user_id, k)
-        ENGINE["cache"][ck] = out
+    out, hit = _recommend_cached(user_id, k)
     return JSONResponse(out, headers={"X-Cache": "HIT" if hit else "MISS",
                                       "X-Model-Version": ENGINE["model_version"]})
+
+
+@app.post("/api/recommend_batch")
+def recommend_batch(body: dict):
+    """批量推荐: 一次请求为多个用户返回 Top-K。
+
+    复用单用户缓存与启动时预计算的评分矩阵; 无效用户进入 errors 而非整体失败;
+    重复用户去重后只计算一次。
+    """
+    user_ids = body.get("user_ids")
+    if not isinstance(user_ids, list) or not user_ids:
+        raise HTTPException(400, "user_ids must be a non-empty list")
+    if len(user_ids) > MAX_BATCH_USERS:
+        raise HTTPException(400, f"too many user_ids (max {MAX_BATCH_USERS})")
+    try:
+        k = int(body.get("k", 10))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "k must be an integer")
+    if not (1 <= k <= MAX_K):
+        raise HTTPException(400, f"k must be in [1, {MAX_K}]")
+    results, errors, hits = {}, {}, 0
+    for uid in dict.fromkeys(user_ids):  # 去重并保持输入顺序
+        if not isinstance(uid, str) or uid not in USER_IDS:
+            errors[str(uid)] = "user not found"
+            continue
+        out, hit = _recommend_cached(uid, k)
+        results[uid] = out
+        hits += int(hit)
+    return {"model_version": ENGINE["model_version"], "k": k,
+            "count": len(results), "cache_hits": hits,
+            "results": results, "errors": errors}
 
 
 @app.get("/api/audit")
