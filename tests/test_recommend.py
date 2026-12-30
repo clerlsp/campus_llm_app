@@ -16,6 +16,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "ml"))
 
+import data as D  # noqa: E402
 import recommend as RC  # noqa: E402
 
 
@@ -169,10 +170,59 @@ def test_blend_cold_start():
     print("ok  test_blend_cold_start")
 
 
+def test_explain_recommendation_verifiable():
+    """推荐理由必须可核验: 证据物品均在已读集合内, 计数/占比与 R_train 一致。"""
+    R = np.zeros((3, 6), dtype=np.float32)
+    R[0, [0, 1, 2]] = 1.0      # 用户 0 已读 i0001(A), i0002(A), i0003(B)
+    R[1, [5]] = 1.0            # 用户 1 已读 i0006(C)
+    cats = ["A", "A", "B", "A", "C", "C"]
+    titles = [f"内容{k}" for k in range(6)]
+    # 1) 已读同类: 推荐 i0004(cat A), 证据应来自 {i0001, i0002}
+    r = RC.explain_recommendation(0, 3, R, cats, titles)
+    b = r["basis"]
+    assert b["type"] == "category_history", b
+    read_set = {f"i{j + 1:04d}" for j in np.where(R[0] > 0)[0]}
+    assert set(b["evidence_item_ids"]) <= read_set and b["evidence_item_ids"], b
+    assert b["read_total"] == 3 and b["same_category_read"] == 2, b
+    assert abs(b["category_ratio"] - 2 / 3) < 1e-3, b
+    assert "3" in r["reason"] and "2" in r["reason"] and "内容0" in r["reason"], r
+    assert len(b["evidence_titles"]) == len(b["evidence_item_ids"])
+    # 2) 有已读但无同类: 推荐 i0005(cat C), 回退热度并标注
+    r2 = RC.explain_recommendation(0, 4, R, cats, titles)
+    b2 = r2["basis"]
+    assert b2["type"] == "category_popularity" and b2["same_category_read"] == 0, b2
+    assert b2["support"] == int((R[:, 4] > 0).sum()) and "热门" in r2["reason"]
+    # 3) 冷启动用户(无已读): 只能按全站热度
+    r3 = RC.explain_recommendation(2, 4, R, cats, titles)
+    b3 = r3["basis"]
+    assert b3["type"] == "popularity_cold" and b3["evidence_item_ids"] == [], b3
+    assert str(b3["support"]) in r3["reason"]
+    # 4) 真实数据上抽 30 个(用户, 候选)组合复核
+    d = D.load_all("data")
+    Rr = D.build_matrix(d["inter"], len(d["users"]), len(d["items"]))
+    c2 = [it["category"] for it in d["items"]]
+    t2 = [it["title"] for it in d["items"]]
+    checked = 0
+    for i in range(0, len(d["users"]), 10):
+        rec = np.where(Rr[i] > 0)[0]
+        cand = [j for j in range(len(d["items"])) if j not in set(rec.tolist())][:2]
+        for j in cand:
+            out = RC.explain_recommendation(i, j, Rr, c2, t2)
+            bs = out["basis"]
+            assert bs["read_total"] == int((Rr[i] > 0).sum())
+            assert bs["same_category_read"] == sum(1 for x in rec if c2[x] == c2[j])
+            assert set(bs["evidence_item_ids"]).issubset(
+                {f"i{x + 1:04d}" for x in rec})
+            checked += 1
+    assert checked >= 30, checked
+    print("ok  test_explain_recommendation_verifiable")
+
+
 def main():
     for fn in [test_popularity_and_itemknn, test_metrics_tiny, test_mf_reduces_loss,
                test_social_reg_objective_decreases, test_socialmf_disable_social_equals_mf,
-               test_socialmf_cold_init_social_mean, test_blend_cold_start]:
+               test_socialmf_cold_init_social_mean, test_blend_cold_start,
+               test_explain_recommendation_verifiable]:
         fn()
     print("ALL TESTS PASSED")
 
