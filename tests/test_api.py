@@ -271,12 +271,40 @@ def test_stats_and_latency(base):
     assert s1["model_version"] == APP.MODEL_VERSION and s1["cache_size"] == 3, s1
 
 
+def test_login_publish_audit_flow(base):
+    """页面与主流程: 首页可访问、发布先审后发、审核记录含可回溯证据片段。"""
+    _reset_state()
+    st, html, _ = call(base, "/")
+    assert st == 200 and "校园社群推荐与审核平台" in html
+    st, me, _ = call(base, "/api/login", "POST", {"user_id": "u0001"})
+    assert st == 200 and me["user_id"] == "u0001", me
+
+    ad = "代写论文资料免费领，加微信"
+    st, r, _ = call(base, "/api/publish", "POST", {"text": ad})
+    assert st == 200 and r["published"] is False, r
+    a = r["audit"]
+    assert a["label"] == "ad" and a["evidence"] and a["evidence"] in ad, a
+    p0 = ad.find(a["evidence"])
+    assert a["evidence_span"] == [p0, p0 + len(a["evidence"])], a
+    assert a["degraded"] is False and a["fallback"] is False, a
+
+    normal = "今晚七点图书馆三楼自习，有人一起吗"
+    st, r2, _ = call(base, "/api/publish", "POST", {"text": normal})
+    assert st == 200 and r2["audit"]["label"] == "normal" and r2["published"] is True, r2
+
+    st, logs, _ = call(base, "/api/audit?limit=2")
+    assert st == 200 and len(logs) == 2, logs
+    assert logs[-1]["text"] == normal and logs[-2]["text"] == ad, [x["text"] for x in logs]
+    st, s, _ = call(base, "/api/stats")
+    assert st == 200 and s["llm_calls"] >= 2, s
+
+
 def main():
     with TestServer() as srv:
         for fn in [test_recommend_excludes_read_items, test_score_matrix_precomputed,
                    test_cache_hit_miss_and_version_key, test_batch_recommend,
                    test_validation_and_errors, test_concurrent_requests,
-                   test_stats_and_latency]:
+                   test_stats_and_latency, test_login_publish_audit_flow]:
             _reset_state()
             fn(srv.base)
             print("PASS", fn.__name__)
