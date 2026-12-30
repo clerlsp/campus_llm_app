@@ -1,0 +1,131 @@
+"""接口层端到端测试（仅标准库 + 已安装的 fastapi/uvicorn）。
+
+做法: 在随机端口启动真实的 uvicorn 服务, 用 urllib 发 HTTP 请求,
+同时直接导入 app.main 检查内存状态(评分矩阵 R、缓存等)。
+
+运行: python tests/test_api.py
+"""
+import json
+import os
+import socket
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+import uvicorn  # noqa: E402
+
+from app import main as APP  # noqa: E402
+
+
+def _free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+class TestServer:
+    """上下文管理器: 启动/关闭测试用 uvicorn 服务。"""
+
+    def __init__(self):
+        self.port = _free_port()
+        self.base = f"http://127.0.0.1:{self.port}"
+        cfg = uvicorn.Config(APP.app, host="127.0.0.1", port=self.port,
+                             log_level="error", access_log=False)
+        self.server = uvicorn.Server(cfg)
+        self.thread = threading.Thread(target=self.server.run, daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            try:
+                with socket.create_connection(("127.0.0.1", self.port), timeout=0.2):
+                    return self
+            except OSError:
+                time.sleep(0.05)
+        raise RuntimeError("test server did not start in time")
+
+    def __exit__(self, *exc):
+        self.server.should_exit = True
+        self.thread.join(timeout=8)
+
+
+def call(base, path, method="GET", body=None):
+    """返回 (status_code, payload, headers)。"""
+    data = None
+    headers = {"Content-Type": "application/json"}
+    if body is not None:
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(base + path, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = resp.read().decode("utf-8")
+            try:
+                payload = json.loads(raw)
+            except ValueError:
+                payload = raw
+            return resp.status, payload, dict(resp.headers)
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8")
+        try:
+            payload = json.loads(raw)
+        except ValueError:
+            payload = raw
+        return exc.code, payload, dict(exc.headers)
+
+
+def _reset_state():
+    """清空进程内缓存与统计, 保证用例互不影响。"""
+    with APP.ENGINE["lock"] if "lock" in APP.ENGINE else _null_ctx():
+        APP.ENGINE["cache"].clear()
+        APP.ENGINE["audit"].clear()
+        for k in ("cache_hits", "cache_misses"):
+            if k in APP.ENGINE:
+                APP.ENGINE[k] = 0
+
+
+class _null_ctx:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+# --------------------------------------------------------------------------- 用例
+def test_recommend_excludes_read_items(base):
+    """推荐候选应为用户未读内容: R[i, j] == 0, 不能把已交互内容推回来。"""
+    status, items, _ = call(base, "/api/recommend?user_id=u0001&k=10")
+    assert status == 200, (status, items)
+    assert isinstance(items, list) and len(items) == 10, items
+    row = APP.R[0]
+    read_ids = []
+    for it in items:
+        j = int(it["item_id"][1:]) - 1
+        assert it["item_id"].startswith("i")
+        if row[j] > 0:
+            read_ids.append(it["item_id"])
+    assert not read_ids, f"推荐结果包含用户已交互内容: {read_ids}"
+    ids = [it["item_id"] for it in items]
+    assert len(set(ids)) == len(ids), "推荐结果存在重复内容"
+
+
+def main():
+    with TestServer() as srv:
+        for fn in [test_recommend_excludes_read_items]:
+            _reset_state()
+            fn(srv.base)
+            print("PASS", fn.__name__)
+    print("ALL TESTS PASSED")
+
+
+if __name__ == "__main__":
+    main()
