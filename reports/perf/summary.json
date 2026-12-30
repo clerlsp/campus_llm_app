@@ -1,0 +1,135 @@
+{
+  "protocol": {
+    "k": 10,
+    "users": 32,
+    "user_ids": [
+      "u0012",
+      "u0024",
+      "u0034",
+      "u0044",
+      "u0054",
+      "u0064",
+      "u0074",
+      "u0083",
+      "u0093",
+      "u0103",
+      "u0113",
+      "u0123",
+      "u0133",
+      "u0142",
+      "u0152",
+      "u0162",
+      "u0172",
+      "u0182",
+      "u0192",
+      "u0201",
+      "u0211",
+      "u0221",
+      "u0231",
+      "u0241",
+      "u0251",
+      "u0260",
+      "u0270",
+      "u0280",
+      "u0290",
+      "u0300",
+      "u0310",
+      "u0320"
+    ],
+    "handler_repeats": 200,
+    "http_hit_repeats": 120,
+    "http_miss_repeats": 60,
+    "single_seq_repeats": 30,
+    "batch_repeats": 30,
+    "model_version": "itemknn-topk30-v2",
+    "numpy": "2.5.5"
+  },
+  "rows": [
+    {
+      "stage": "A_legacy_handler",
+      "path": "handler",
+      "n": 200,
+      "p50_ms": 0.2865,
+      "p95_ms": 0.3929,
+      "p99_ms": 0.4316,
+      "mean_ms": 0.3007,
+      "note": "每次请求重算 score(R)+过滤写反(R>0)+每候选调用 LLM 改写理由"
+    },
+    {
+      "stage": "B_precomputed_handler",
+      "path": "handler",
+      "n": 200,
+      "p50_ms": 0.0804,
+      "p95_ms": 0.0974,
+      "p99_ms": 0.1095,
+      "mean_ms": 0.0811,
+      "note": "启动时预计算 S+过滤修正(R==0)+本地可核验理由，未命中缓存"
+    },
+    {
+      "stage": "C_cache_hit_handler",
+      "path": "handler",
+      "n": 400,
+      "p50_ms": 0.0005,
+      "p95_ms": 0.0006,
+      "p99_ms": 0.0008,
+      "mean_ms": 0.0005,
+      "note": "命中结果缓存（加锁读取），不含 HTTP 框架开销"
+    },
+    {
+      "stage": "D_http_single_hit",
+      "path": "http",
+      "n": 120,
+      "p50_ms": 11.8423,
+      "p95_ms": 14.2484,
+      "p99_ms": 18.178,
+      "mean_ms": 8.9675,
+      "note": "HTTP 单条缓存命中，端到端含 uvicorn/JSON 序列化/本地回环"
+    },
+    {
+      "stage": "E_http_single_miss",
+      "path": "http",
+      "n": 60,
+      "p50_ms": 12.2773,
+      "p95_ms": 15.2666,
+      "p99_ms": 16.8375,
+      "mean_ms": 8.7216,
+      "note": "HTTP 单条缓存未命中（每次先清空缓存），端到端"
+    },
+    {
+      "stage": "F1_http_32_singles",
+      "path": "http",
+      "n": 30,
+      "p50_ms": 9.4061,
+      "p95_ms": 11.0235,
+      "p99_ms": 11.6626,
+      "mean_ms": 8.6573,
+      "note": "32 个用户逐个 HTTP 请求(缓存命中) 除以 32"
+    },
+    {
+      "stage": "F2_http_batch_32_users",
+      "path": "http",
+      "n": 30,
+      "p50_ms": 0.5234,
+      "p95_ms": 0.6317,
+      "p99_ms": 0.6406,
+      "mean_ms": 0.5071,
+      "note": "一次批量请求返回 32 个用户(缓存命中) 除以 32"
+    },
+    {
+      "stage": "F3_http_batch_32_cold",
+      "path": "http",
+      "n": 10,
+      "p50_ms": 0.6367,
+      "p95_ms": 0.6638,
+      "p99_ms": 0.67,
+      "mean_ms": 0.6073,
+      "note": "一次批量请求返回 32 个用户(全部未命中缓存) 除以 32"
+    }
+  ],
+  "speedups": {
+    "A_to_B_precompute_and_local_reason": 4.03,
+    "B_to_C_result_cache": 162.33,
+    "E_to_D_http_cache_hit": 1.07,
+    "F1_to_F2_batch_per_user": 17.45
+  }
+}
