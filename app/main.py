@@ -92,6 +92,8 @@ def publish(body: dict):
 USER_IDS = {u["user_id"] for u in DATA["users"]}
 ITEM_BY_ID = {it["item_id"]: it for it in DATA["items"]}
 ITEM_INDEX = {it["item_id"]: j for j, it in enumerate(DATA["items"])}
+CATEGORIES = [it["category"] for it in DATA["items"]]
+TITLES = [it["title"] for it in DATA["items"]]
 
 
 def _compute_recommendations(user_id, k):
@@ -106,10 +108,13 @@ def _compute_recommendations(user_id, k):
     out = []
     for j in cand:
         it = DATA["items"][j]
-        reason = f"与你关注方向相近的《{it['category']}》内容"
+        # 可解释性: 理由由 explain_recommendation 基于已读交互统计生成, 附带
+        # reason_basis(已读总数/同类已读数/证据物品), 用户可逐条核对;
+        # 不再对每个候选调用一次大模型改写理由(原实现每条候选一次 LLM 调用)
+        exp = RC.explain_recommendation(i, int(j), R, CATEGORIES, TITLES)
         out.append({"item_id": it["item_id"], "title": it["title"],
                     "category": it["category"], "score": round(float(S[i, j]), 4),
-                    "reason": ENGINE["llm"].explain(user_id, it["title"], reason)})
+                    "reason": exp["reason"], "reason_basis": exp["basis"]})
     return out
 
 

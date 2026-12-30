@@ -129,6 +129,14 @@ def test_recommend_excludes_read_items(base):
     assert not read_ids, f"推荐结果包含用户已交互内容: {read_ids}"
     ids = [it["item_id"] for it in items]
     assert len(set(ids)) == len(ids), "推荐结果存在重复内容"
+    # 可解释性: 每条推荐都带可核验理由与依据, 证据物品必须在该用户已读集合内
+    read_set = {f"i{j + 1:04d}" for j in np.where(APP.R[idx] > 0)[0]}
+    for it in items:
+        rb = it.get("reason_basis")
+        assert it.get("reason") and isinstance(rb, dict), it
+        assert rb["type"] in ("category_history", "category_popularity", "popularity_cold"), rb
+        assert set(rb["evidence_item_ids"]).issubset(read_set), rb
+        assert rb["read_total"] == len(read_set), rb
     # 已读完全部内容的重度用户: 未读候选为空, 应返回空列表而不是把已读内容推回来
     status, empty, _ = call(base, "/api/recommend?user_id=u0001&k=10")
     assert status == 200 and empty == [], (status, empty)
