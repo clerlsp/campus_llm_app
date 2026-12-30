@@ -36,7 +36,11 @@ ENGINE = {"rec": None, "llm": llm_client.LLMClient(), "cache": {}, "audit": []}
 @app.on_event("startup")
 def _warm():
     t0 = time.time()
-    ENGINE["rec"] = RC.ItemKNN(topk=30).fit(R)
+    rec = RC.ItemKNN(topk=30).fit(R)
+    ENGINE["rec"] = rec
+    # 性能优化: 评分矩阵 S 只依赖静态交互矩阵, 启动时预计算一次,
+    # 请求内直接复用, 避免每次请求重复做相似度传播 (原实现每次请求 score(R))
+    ENGINE["S"] = rec.score(R)
     ENGINE["warm_sec"] = round(time.time() - t0, 2)
 
 
@@ -73,7 +77,10 @@ ITEM_INDEX = {it["item_id"]: j for j, it in enumerate(DATA["items"])}
 def _compute_recommendations(user_id, k):
     """计算 Top-K 推荐（不读缓存）：过滤已交互内容, 每条附可核验理由。"""
     i = int(user_id[1:]) - 1
-    S = ENGINE["rec"].score(R)
+    S = ENGINE.get("S")
+    if S is None:  # 兜底: 未走 startup 事件时（如单测直接调用）现算一次
+        S = ENGINE["rec"].score(R)
+        ENGINE["S"] = S
     # 过滤掉该用户已经交互过的内容, 只保留未读候选
     cand = [j for j in np.argsort(S[i])[::-1] if R[i, j] == 0][:k]
     out = []

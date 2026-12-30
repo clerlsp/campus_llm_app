@@ -126,9 +126,27 @@ def test_recommend_excludes_read_items(base):
     assert status == 200 and empty == [], (status, empty)
 
 
+def test_score_matrix_precomputed(base):
+    """评分矩阵应在启动时预计算, 请求内不再调用 rec.score(R)。"""
+    S = APP.ENGINE.get("S")
+    assert S is not None and S.shape == (APP.N_U, APP.N_I), None if S is None else S.shape
+    rec = APP.ENGINE["rec"]
+    orig = rec.score
+
+    def _boom(*args, **kwargs):
+        raise AssertionError("请求路径不应重复计算评分矩阵")
+
+    rec.score = _boom
+    try:
+        out = APP._compute_recommendations("u0012", 5)
+    finally:
+        rec.score = orig
+    assert len(out) == 5 and all(o["item_id"].startswith("i") for o in out)
+
+
 def main():
     with TestServer() as srv:
-        for fn in [test_recommend_excludes_read_items]:
+        for fn in [test_recommend_excludes_read_items, test_score_matrix_precomputed]:
             _reset_state()
             fn(srv.base)
             print("PASS", fn.__name__)
