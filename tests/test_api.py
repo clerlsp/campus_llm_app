@@ -82,6 +82,14 @@ def call(base, path, method="GET", body=None):
         return exc.code, payload, dict(exc.headers)
 
 
+def _hdr(headers, name):
+    """不区分大小写取响应头。"""
+    for k, v in headers.items():
+        if k.lower() == name.lower():
+            return v
+    return None
+
+
 def _reset_state():
     """清空进程内缓存与统计, 保证用例互不影响。"""
     with APP.ENGINE["lock"] if "lock" in APP.ENGINE else _null_ctx():
@@ -144,9 +152,34 @@ def test_score_matrix_precomputed(base):
     assert len(out) == 5 and all(o["item_id"].startswith("i") for o in out)
 
 
+def test_cache_hit_miss_and_version_key(base):
+    """同一请求第二次命中缓存; 缓存键包含模型版本与参数, 便于算法变更后失效。"""
+    _reset_state()
+    status, first, headers = call(base, "/api/recommend?user_id=u0012&k=5")
+    assert status == 200 and len(first) == 5
+    assert _hdr(headers, "X-Cache") == "MISS", headers
+    status, second, headers = call(base, "/api/recommend?user_id=u0012&k=5")
+    assert status == 200 and second == first
+    assert _hdr(headers, "X-Cache") == "HIT", headers
+    stats = APP.ENGINE
+    assert stats["cache_hits"] == 1 and stats["cache_misses"] == 1, (stats["cache_hits"], stats["cache_misses"])
+    key = APP.cache_key("u0012", 5)
+    assert key.startswith(APP.ENGINE["model_version"] + ":") and key.endswith(":u0012:5"), key
+    # 不同 k 是不同缓存项
+    status, _, headers = call(base, "/api/recommend?user_id=u0012&k=6")
+    assert status == 200 and _hdr(headers, "X-Cache") == "MISS"
+    assert len(APP.ENGINE["cache"]) == 2
+    # 失效重建后重新 MISS
+    APP.invalidate_cache()
+    assert not APP.ENGINE["cache"]
+    status, _, headers = call(base, "/api/recommend?user_id=u0012&k=5")
+    assert status == 200 and _hdr(headers, "X-Cache") == "MISS"
+
+
 def main():
     with TestServer() as srv:
-        for fn in [test_recommend_excludes_read_items, test_score_matrix_precomputed]:
+        for fn in [test_recommend_excludes_read_items, test_score_matrix_precomputed,
+                   test_cache_hit_miss_and_version_key]:
             _reset_state()
             fn(srv.base)
             print("PASS", fn.__name__)
