@@ -103,10 +103,15 @@ class _null_ctx:
 # --------------------------------------------------------------------------- 用例
 def test_recommend_excludes_read_items(base):
     """推荐候选应为用户未读内容: R[i, j] == 0, 不能把已交互内容推回来。"""
-    status, items, _ = call(base, "/api/recommend?user_id=u0001&k=10")
+    import numpy as np
+
+    unread = (APP.R == 0).sum(axis=1)
+    idx = int(np.where(unread >= 15)[0][0])
+    uid = f"u{idx + 1:04d}"
+    status, items, _ = call(base, f"/api/recommend?user_id={uid}&k=10")
     assert status == 200, (status, items)
-    assert isinstance(items, list) and len(items) == 10, items
-    row = APP.R[0]
+    assert isinstance(items, list) and len(items) == 10, (uid, items)
+    row = APP.R[idx]
     read_ids = []
     for it in items:
         j = int(it["item_id"][1:]) - 1
@@ -116,6 +121,9 @@ def test_recommend_excludes_read_items(base):
     assert not read_ids, f"推荐结果包含用户已交互内容: {read_ids}"
     ids = [it["item_id"] for it in items]
     assert len(set(ids)) == len(ids), "推荐结果存在重复内容"
+    # 已读完全部内容的重度用户: 未读候选为空, 应返回空列表而不是把已读内容推回来
+    status, empty, _ = call(base, "/api/recommend?user_id=u0001&k=10")
+    assert status == 200 and empty == [], (status, empty)
 
 
 def main():

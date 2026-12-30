@@ -65,26 +65,36 @@ def publish(body: dict):
     return {"audit": res, "published": res["label"] == "normal"}
 
 
-@app.get("/api/recommend")
-def recommend(user_id: str, k: int = 10):
-    """给指定用户返回 Top-K 推荐, 并附可核验的理由。"""
-    if user_id not in {u["user_id"] for u in DATA["users"]}:
-        raise HTTPException(404, "user not found")
-    ck = f"{user_id}:{k}"
-    if ck in ENGINE["cache"]:
-        return JSONResponse(ENGINE["cache"][ck])
+USER_IDS = {u["user_id"] for u in DATA["users"]}
+ITEM_BY_ID = {it["item_id"]: it for it in DATA["items"]}
+ITEM_INDEX = {it["item_id"]: j for j, it in enumerate(DATA["items"])}
+
+
+def _compute_recommendations(user_id, k):
+    """计算 Top-K 推荐（不读缓存）：过滤已交互内容, 每条附可核验理由。"""
     i = int(user_id[1:]) - 1
     S = ENGINE["rec"].score(R)
     # 过滤掉该用户已经交互过的内容, 只保留未读候选
-    cand = [j for j in np.argsort(S[i])[::-1] if R[i, j] > 0][:k]
-    items = {it["item_id"]: it for it in DATA["items"]}
+    cand = [j for j in np.argsort(S[i])[::-1] if R[i, j] == 0][:k]
     out = []
     for j in cand:
-        it = items[f"i{j + 1:04d}"]
+        it = DATA["items"][j]
         reason = f"与你关注方向相近的《{it['category']}》内容"
         out.append({"item_id": it["item_id"], "title": it["title"],
                     "category": it["category"], "score": round(float(S[i, j]), 4),
                     "reason": ENGINE["llm"].explain(user_id, it["title"], reason)})
+    return out
+
+
+@app.get("/api/recommend")
+def recommend(user_id: str, k: int = 10):
+    """给指定用户返回 Top-K 推荐, 并附可核验的理由。"""
+    if user_id not in USER_IDS:
+        raise HTTPException(404, "user not found")
+    ck = f"{user_id}:{k}"
+    if ck in ENGINE["cache"]:
+        return JSONResponse(ENGINE["cache"][ck])
+    out = _compute_recommendations(user_id, k)
     ENGINE["cache"][ck] = out
     return JSONResponse(out)
 
